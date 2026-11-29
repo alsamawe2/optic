@@ -1,35 +1,25 @@
 # عدساتي: إدارة مخزون محل البصريات
 
-تطبيق PWA لمحلات البصريات: مخزون العدسات حسب النوع والدرجات (SPH / CYL / ADD)، وإرسال الطلبات للمجهّز عبر واتساب.
+موقع PWA على GitHub Pages + Supabase (PostgreSQL مُدار). مخزون العدسات حسب النوع والدرجات (SPH / CYL / ADD)، وطلبات تروح للمجهّز عبر واتساب.
 
-## الأنواع
-فوتو زجاج، ملتي، فوتو ملتي، بلوكات (أزرق / أخضر)، فوتو بلوكات (أزرق / أخضر)، بايفوكل (مع ADD)، بلاستيك أبيض.
+الأنواع: فوتو زجاج، ملتي، فوتو ملتي، بلوكات (أزرق/أخضر)، فوتو بلوكات (أزرق/أخضر)، بايفوكل (مع ADD)، بلاستيك أبيض.
 
-## التقنية
-Next.js 14 (App Router) · PostgreSQL · bcrypt · JWT (jose) · PWA
-
-## التشغيل المحلي
-```bash
-cp .env.example .env.local      # عبّئ SESSION_SECRET و ADMIN_KEY و SUPPLIER_WHATSAPP
-npm install
-npm run build
-npm start                       # http://localhost:3000
-```
-يحتاج PostgreSQL شغال مع `DATABASE_URL`. الجداول تنعمل تلقائياً.
-
-## التشغيل بـ Docker
-```bash
-echo "DB_PASSWORD=كلمة-قوية" >> .env   # وعبّئ باقي المتغيرات بـ .env
-docker compose up -d --build
-```
+## الإعداد (مرة وحدة)
+1. **Supabase**: أنشئ مشروع مجاني على supabase.com.
+2. **قاعدة البيانات**: SQL Editor → الصق محتوى `supabase/schema.sql` → Run. بعدها شغّل:
+   `update app_config set value='مفتاحك-السري' where key='admin_key';`
+3. **تسجيل الدخول**: Authentication → Sign In / Providers → Email: أوقف **Confirm email**.
+4. **المفاتيح**: Project Settings → API → انسخ `Project URL` و`anon public key` وحطهم بـ `.env.production` (القيمتين `NEXT_PUBLIC_SUPABASE_URL` و`NEXT_PUBLIC_SUPABASE_ANON_KEY`). الـ anon key مصمم يكون عام، الحماية من RLS.
+5. **GitHub Pages**: Settings → Pages → Source: **GitHub Actions**. كل push على `main` ينشر تلقائياً على `https://alsamawe2.github.io/optic/`.
 
 ## الاستخدام
-- `/admin`: إضافة محل (اسم + رقم واتساب + كلمة سر) بمفتاح `ADMIN_KEY`.
-- `/`: دخول صاحب المحل برقم واتساب وكلمة السر.
-- `/stock`: تعديل الكميات بالجدول، ينحفظ فوراً.
-- `/orders`: إنشاء طلب وإرساله للمجهّز عبر واتساب.
+- `/optic/admin/`: مفتاح الأدمن ثم إضافة محل (اسم + رقم واتساب + كلمة سر).
+- `/optic/`: دخول صاحب المحل برقم واتساب وكلمة السر. بعدها "تثبيت على الشاشة الرئيسية" من المتصفح.
+- المخزون: جدول SPH × CYL لكل نوع، تكتب الكمية وتنحفظ فوراً. الطلبات: تختار وتضغط إرسال، يفتح واتساب برسالة جاهزة لرقم المجهّز (`NEXT_PUBLIC_SUPPLIER_WHATSAPP`).
 
-## ملاحظات
-- رقم المحل يُخزَّن بصيغة دولية (مثلاً `9647701234567`). الصفر الأول يتحول تلقائياً لـ 964.
-- الطلب يفتح واتساب برسالة جاهزة، والإرسال يضغطه صاحب المحل.
-- نطاق الدرجات وأنواع العدسات بملف `lib/lenses.js`.
+## تطوير محلي
+```bash
+cp .env.example .env.local   # عبّئ مفاتيح Supabase
+npm install && npm run dev
+```
+نطاق الدرجات وأنواع العدسات بـ `lib/lenses.js` (وقيود القاعدة بـ `supabase/schema.sql`، عدّل الاثنين معاً).

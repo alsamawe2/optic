@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { api } from '@/lib/client';
+import { usePathname, useRouter } from 'next/navigation';
+import { sb } from '@/lib/supabase';
 export default function Nav() {
-  const p = usePathname();
+  const p = usePathname(), r = useRouter();
   return (<nav>
-    <Link href="/stock" className={p === '/stock' ? 'on' : ''}>المخزون</Link>
-    <Link href="/orders" className={p === '/orders' ? 'on' : ''}>الطلبات</Link>
-    <a href="#" onClick={async (e) => { e.preventDefault(); await api('/api/logout', {}); location.href = '/'; }}>خروج</a>
+    <Link href="/stock/" className={p.startsWith('/stock') ? 'on' : ''}>المخزون</Link>
+    <Link href="/orders/" className={p.startsWith('/orders') ? 'on' : ''}>الطلبات</Link>
+    <a href="#" onClick={async (e) => { e.preventDefault(); await sb.auth.signOut(); r.replace('/'); }}>خروج</a>
   </nav>);
 }

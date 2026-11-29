@@ -1,2 +1,2 @@
-{"name":"عدساتي - إدارة محل البصريات","short_name":"عدساتي","start_url":"/stock","display":"standalone","dir":"rtl","lang":"ar","background_color":"#ffffff","theme_color":"#0f766e",
-"icons":[{"src":"/icons/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{"name":"عدساتي - إدارة محل البصريات","short_name":"عدساتي","start_url":"/optic/stock/","scope":"/optic/","display":"standalone","dir":"rtl","lang":"ar","background_color":"#ffffff","theme_color":"#0f766e",
+"icons":[{"src":"/optic/icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/optic/icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
