@@ -9,7 +9,10 @@ export default function Login() {
     ev.preventDefault(); setE('');
     if (!configured) return setE('التطبيق غير مربوط بـ Supabase بعد');
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(f.whatsapp), password: f.password });
-    if (error) return setE('الرقم أو كلمة السر غلط');
+    if (error) return setE(/confirm/i.test(error.message) ? 'الحساب غير مؤكد: أوقف Confirm email بـ Supabase ثم أعد إضافة المحل' : 'الرقم أو كلمة السر غلط');
+    const { data: shop, error: e2 } = await sb.from('shops').select('id').maybeSingle();
+    if (e2) { await sb.auth.signOut(); return setE('خطأ قاعدة البيانات: ' + e2.message); }
+    if (!shop) { await sb.auth.signOut(); return setE('الحساب موجود لكن بدون محل مرتبط. أعد إضافة المحل من صفحة الأدمن'); }
     r.replace('/stock/');
   };
   return (<main style={{ maxWidth: 420 }}><h1>عدساتي</h1><p className="m">دخول صاحب المحل</p>
