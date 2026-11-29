@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import { pool, init } from '@/lib/db';
 import { shopId, json } from '@/lib/auth';
 import { TYPES, RANGE, valid, fmt } from '@/lib/lenses';

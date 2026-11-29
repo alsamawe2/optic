@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import bcrypt from 'bcryptjs';
 import { pool, init } from '@/lib/db';
 import { json, isAdmin } from '@/lib/auth';
