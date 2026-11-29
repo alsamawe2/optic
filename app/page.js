@@ -2,22 +2,49 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sb, emailOf, configured } from '@/lib/supabase';
+import { normPhone } from '@/lib/lenses';
 export default function Login() {
-  const r = useRouter(); const [f, setF] = useState({ whatsapp: '', password: '' }); const [e, setE] = useState('');
+  const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
   useEffect(() => { sb.auth.getSession().then(({ data }) => data.session && r.replace('/stock/')); }, [r]);
+  const hasShop = async () => { const { data, error } = await sb.from('shops').select('id').maybeSingle(); return { ok: !error && !!data, error }; };
+  const signIn = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: emailOf(f.whatsapp), password: f.password });
+    if (error) return /confirm/i.test(error.message) ? 'الحساب غير مؤكد: أوقف Confirm email بـ Supabase' : 'الرقم أو كلمة السر غلط';
+    const s = await hasShop();
+    if (s.error) { await sb.auth.signOut(); return 'خطأ قاعدة البيانات: ' + s.error.message; }
+    if (!s.ok) { await sb.auth.signOut(); return 'الحساب بدون محل. اضغط "حساب جديد" وأكمل التسجيل'; }
+    r.replace('/stock/');
+  };
+  const signUp = async () => {
+    const wa = normPhone(f.whatsapp);
+    if (!f.name.trim() || wa.length < 10 || f.password.length < 6) return 'اكتب الاسم + رقم واتساب صحيح + كلمة سر 6 أحرف على الأقل';
+    const email = emailOf(wa);
+    let { data, error } = await sb.auth.signUp({ email, password: f.password });
+    const exists = (error && /already/i.test(error.message)) || (!error && data.user?.identities?.length === 0);
+    if (exists) { // الحساب موجود: إذا كلمة السر صحيحة وما عنده محل نكمل التسجيل
+      const l = await sb.auth.signInWithPassword({ email, password: f.password });
+      if (l.error) return 'الرقم مسجل مسبقاً. اضغط "دخول"';
+      data = l.data;
+      if ((await hasShop()).ok) return r.replace('/stock/');
+    } else if (error) return error.message;
+    else if (!data.session) return 'Confirm email مفعّل بـ Supabase، أوقفه من Authentication → Sign In / Providers → Email';
+    const { error: e2 } = await sb.from('shops').insert({ id: data.user.id, name: f.name.trim(), whatsapp: wa });
+    if (e2) { await sb.auth.signOut(); return e2.code === '23505' ? 'الرقم مسجل مسبقاً' : e2.message; }
+    r.replace('/stock/');
+  };
   const go = async (ev) => {
     ev.preventDefault(); setE('');
     if (!configured) return setE('التطبيق غير مربوط بـ Supabase بعد');
-    const { error } = await sb.auth.signInWithPassword({ email: emailOf(f.whatsapp), password: f.password });
-    if (error) return setE(/confirm/i.test(error.message) ? 'الحساب غير مؤكد: أوقف Confirm email بـ Supabase ثم أعد إضافة المحل' : 'الرقم أو كلمة السر غلط');
-    const { data: shop, error: e2 } = await sb.from('shops').select('id').maybeSingle();
-    if (e2) { await sb.auth.signOut(); return setE('خطأ قاعدة البيانات: ' + e2.message); }
-    if (!shop) { await sb.auth.signOut(); return setE('الحساب موجود لكن بدون محل مرتبط. أعد إضافة المحل من صفحة الأدمن'); }
-    r.replace('/stock/');
+    setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(x.message); } setBusy(false);
   };
-  return (<main style={{ maxWidth: 420 }}><h1>عدساتي</h1><p className="m">دخول صاحب المحل</p>
+  const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
+  return (<main style={{ maxWidth: 420 }}><h1>عدساتي</h1>
+    <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
+      <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button></div>
     <form className="card" onSubmit={go}>
-      <label>رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={(x) => setF({ ...f, whatsapp: x.target.value })} placeholder="07xxxxxxxxx" />
-      <label>كلمة السر</label><input type="password" value={f.password} onChange={(x) => setF({ ...f, password: x.target.value })} />
-      {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }}>دخول</button></form></main>);
+      {mode === 'up' && <><label>اسم المحل</label><input value={f.name} onChange={set('name')} /></>}
+      <label>رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" />
+      <label>كلمة السر</label><input type="password" value={f.password} onChange={set('password')} />
+      {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'in' ? 'دخول' : 'تسجيل'}</button></form></main>);
 }

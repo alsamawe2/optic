@@ -58,3 +58,8 @@ begin
   update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')) where email = p_whatsapp || '@optic.shop';
 end $$;
 grant execute on function admin_list_shops(text), admin_add_shop(text,uuid,text,text), admin_reset_password(text,text,text) to anon, authenticated;
+
+-- تسجيل ذاتي: صاحب المحل ينشئ محله بنفسه (الرقم لازم يطابق إيميل حسابه)
+drop policy if exists "self register" on shops;
+create policy "self register" on shops for insert to authenticated
+  with check (id = auth.uid() and (auth.jwt() ->> 'email') = whatsapp || '@optic.shop' and length(name) between 1 and 100);
