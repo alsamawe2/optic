@@ -25,9 +25,13 @@ create table if not exists orders(
   status text not null default 'new', created_at timestamptz default now());
 
 alter table shops enable row level security; alter table stock enable row level security; alter table orders enable row level security;
+drop policy if exists "own shop" on shops;
 create policy "own shop" on shops for select to authenticated using (id = auth.uid());
+drop policy if exists "own stock" on stock;
 create policy "own stock" on stock for all to authenticated using (shop_id = auth.uid()) with check (shop_id = auth.uid());
+drop policy if exists "own orders read" on orders;
 create policy "own orders read" on orders for select to authenticated using (shop_id = auth.uid());
+drop policy if exists "own orders add" on orders;
 create policy "own orders add" on orders for insert to authenticated with check (shop_id = auth.uid());
 
 -- دوال الأدمن (تتحقق من المفتاح داخل قاعدة البيانات)
