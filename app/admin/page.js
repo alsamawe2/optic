@@ -1,10 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import AdminOrders from './orders';
 import { sb, tempClient, emailOf } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
 export default function Admin() {
-  const [key, setKey] = useState(''), [shops, setShops] = useState(null), [e, setE] = useState(''), [f, setF] = useState({ name: '', whatsapp: '', password: '' });
-  const load = async () => { const { data, error } = await sb.rpc('admin_list_shops', { p_key: key }); if (error) { setShops(null); return setE(error.message); } setE(''); setShops(data); };
+  const [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [shops, setShops] = useState(null), [e, setE] = useState(''), [f, setF] = useState({ name: '', whatsapp: '', password: '' });
+  const load = async (k = key) => { const { data, error } = await sb.rpc('admin_list_shops', { p_key: k }); if (error) { setShops(null); return setE(error.message); } setE(''); setShops(data); try { sessionStorage.setItem('ak', k); } catch {} };
+  useEffect(() => { try { const k = sessionStorage.getItem('ak'); if (k) { setKey(k); load(k); } } catch {} }, []); // eslint-disable-line
   const add = async () => {
     const wa = normPhone(f.whatsapp);
     if (!f.name.trim() || wa.length < 10 || f.password.length < 6) return setE('الاسم + رقم واتساب صحيح + كلمة سر 6 أحرف على الأقل');
@@ -26,10 +28,12 @@ export default function Admin() {
     if (!confirm(`حذف "${s.name}" نهائياً مع مخزونه وطلباته؟`)) return;
     const { error } = await sb.rpc('admin_delete_shop', { p_key: key, p_id: s.id }); error ? setE(error.message) : load();
   };
-  return (<main style={{ maxWidth: 640 }}><h1>إدارة المحلات</h1>
-    <div className="card"><div className="row"><input type="password" placeholder="مفتاح الأدمن" value={key} onChange={(x) => setKey(x.target.value)} /><button onClick={load}>دخول</button></div></div>
+  return (<main style={{ maxWidth: 900 }}><h1>لوحة الإدارة</h1>
+    <div className="card"><div className="row"><input type="password" placeholder="مفتاح الأدمن" value={key} onChange={(x) => setKey(x.target.value)} /><button onClick={() => load()}>دخول</button></div></div>
     {e && <p className="err">{e}</p>}
-    {shops && <><div className="card"><h2>إضافة محل</h2>
+    {shops && <div className="chips"><button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}>الطلبات</button><button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}>المحلات</button></div>}
+    {shops && tab === 'orders' && <AdminOrders adminKey={key} setE={setE} />}
+    {shops && tab === 'shops' && <><div className="card"><h2>إضافة محل</h2>
       <input placeholder="اسم المحل" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /><br /><br />
       <input dir="ltr" inputMode="tel" placeholder="رقم واتساب المحل 07xxxxxxxxx" value={f.whatsapp} onChange={(x) => setF({ ...f, whatsapp: x.target.value })} /><br /><br />
       <input placeholder="كلمة السر" value={f.password} onChange={(x) => setF({ ...f, password: x.target.value })} /><br /><br /><button onClick={add}>حفظ</button></div>

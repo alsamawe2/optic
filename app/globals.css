@@ -77,3 +77,11 @@ main{max-width:1100px}
 .rxt input[type=number]{width:44px;padding:9px 0}
 .rxt .eyel{font-size:.85rem;gap:3px}.rxt .ic{width:16px;height:16px;margin:0}
 .rx{padding:6px 4px}
+
+/* ===== حالات الطلب ===== */
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.s-new{background:#e2e8f0;color:#334155}.s-ok{background:#bbf7d0;color:#14532d}.s-bag{background:#fed7aa;color:#7c2d12}.s-conf{background:#bfdbfe;color:#1e3a8a}.s-can{background:#fecaca;color:#7f1d1d}
+.acts{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}.acts button{padding:6px 10px}
+.note-bag{background:#fff7ed;color:#7c2d12;border:1px solid #fdba74;border-radius:8px;padding:8px 10px;margin:8px 0}
+button.bag{background:#c2410c}
+button:disabled{opacity:.5;cursor:default}

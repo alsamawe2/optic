@@ -77,3 +77,37 @@ grant usage on schema public to anon, authenticated;
 grant select, insert on shops to authenticated;
 grant select, insert on orders to authenticated;
 grant usage, select on sequence orders_id_seq to authenticated;
+
+-- ===== مراجعة الطلبات: متوفر / غير متوفر (طلب بغداد) / تثبيت ===== --
+alter table orders add column if not exists batch uuid not null default gen_random_uuid();
+alter table orders add column if not exists updated_at timestamptz default now();
+alter table orders drop constraint if exists orders_status_chk;
+alter table orders add constraint orders_status_chk check (status in ('new','available','baghdad','confirmed','cancelled'));
+
+create or replace function admin_list_orders(p_key text)
+returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
+              add_pw numeric, qty int, eye text, note text, status text, created_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.created_at
+    from orders o join shops s on s.id = o.shop_id order by o.created_at desc, o.id limit 500;
+end $$;
+
+create or replace function admin_set_order_status(p_key text, p_ids bigint[], p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  if p_status not in ('available','baghdad') then raise exception 'حالة غير صحيحة'; end if;
+  update orders set status = p_status, updated_at = now() where id = any(p_ids) and status in ('new','available','baghdad');
+end $$;
+
+create or replace function shop_answer_order(p_id bigint, p_confirm boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update orders set status = case when p_confirm then 'confirmed' else 'cancelled' end, updated_at = now()
+   where id = p_id and shop_id = auth.uid() and status = 'baghdad';
+  if not found then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
+end $$;
+grant execute on function admin_list_orders(text), admin_set_order_status(text,bigint[],text) to anon, authenticated;
+grant execute on function shop_answer_order(bigint,boolean) to authenticated;
