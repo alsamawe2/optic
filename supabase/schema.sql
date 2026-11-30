@@ -82,3 +82,10 @@ begin
   exception when others then null; end;
 end $$;
 grant execute on function admin_delete_shop(text,uuid), admin_update_shop(text,uuid,text,text) to anon, authenticated;
+
+-- صلاحيات الجداول للمستخدمين المسجلين (RLS يقيّد كل محل على بياناته)
+grant usage on schema public to anon, authenticated;
+grant select, insert on shops to authenticated;
+grant select, insert, update, delete on stock to authenticated;
+grant select, insert on orders to authenticated;
+grant usage, select on sequence orders_id_seq to authenticated;
