@@ -26,14 +26,17 @@ export default function Admin() {
   }, [key]);
   const reload = useCallback(async (k = key) => {
     const [s, o] = await Promise.all([sb.rpc('admin_list_shops', { p_key: k }), sb.rpc('admin_list_orders', { p_key: k })]);
-    if (s.error || o.error) { setE((s.error || o.error).message); return false; }
-    setShops(s.data); setRows(o.data || []); return true;
+    if (s.error) { setE(s.error.message); return /مفتاح/.test(s.error.message) ? 'bad' : 'err'; }
+    setShops(s.data);                       // المحلات تظهر حتى لو فشل تحميل الطلبات
+    if (o.error) setE('تعذر تحميل الطلبات: ' + o.error.message + ' — شغّل ملف supabase/schema.sql الجديد بـ SQL Editor ثم حدّث الصفحة');
+    else setRows(o.data || []);
+    return 'ok';
   }, [key]);
 
   useEffect(() => {
     let k = ''; try { k = sessionStorage.getItem('ak') || ''; setSound(localStorage.getItem('snd') !== '0'); } catch {}
     if (!k) return router.replace('/');
-    setKey(k); reload(k).then((ok) => ok || out());
+    setKey(k); reload(k).then((r) => r === 'bad' && out());
   }, []); // eslint-disable-line
   useEffect(() => { if (!key) return; const t = setInterval(() => reload(), 15000); return () => clearInterval(t); }, [key, reload]);
 

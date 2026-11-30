@@ -151,3 +151,6 @@ end $$;
 
 grant execute on function admin_list_shops(text), admin_list_orders(text), admin_set_shop_disabled(text,uuid,boolean),
   admin_cancel_orders(text,bigint[],text), admin_delete_orders(text,bigint[]) to anon, authenticated;
+
+-- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
+notify pgrst, 'reload schema';
