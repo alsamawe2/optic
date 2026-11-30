@@ -19,3 +19,4 @@ export const X = (p) => (<svg {...P} {...p}><path d="M18 6L6 18M6 6l12 12" /></s
 export const Ban = (p) => (<svg {...P} {...p}><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>);
 export const Info = (p) => (<svg {...P} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>);
 export const Play = (p) => (<svg {...P} {...p}><circle cx="12" cy="12" r="9" /><path d="M10 8l6 4-6 4z" /></svg>);
+export const Chev = (p) => (<svg {...P} {...p}><path d="M6 9l6 6 6-6" /></svg>);

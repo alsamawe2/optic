@@ -133,3 +133,18 @@ label.search input{border:0;background:transparent;outline:0;padding:10px 0}labe
 .item.off{opacity:.6}.adm{color:#9a3412;font-size:.82rem;margin-top:3px}
 button.sm-ib{width:26px;height:26px}button.sm-ib svg{width:14px;height:14px}
 .item .acts{align-items:center}
+
+/* ===== قائمة كل محل قابلة للطي + مفتاح متوفر/بغداد لكل عدسة ===== */
+.acc{padding:0;overflow:hidden}
+button.acc-h{display:flex;align-items:center;gap:10px;width:100%;justify-content:flex-start;background:transparent;color:var(--t);border-radius:0;padding:12px 14px;box-shadow:none;text-align:start}
+button.acc-h:hover{filter:none;background:rgba(14,116,144,.06);box-shadow:none}
+.acc-h .grow{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.badge.bag{background:#c2410c}
+.chev{transition:transform .25s;flex:0 0 auto}.chev.up{transform:rotate(180deg)}
+.acc-b{padding:4px 14px 14px;border-top:1px solid var(--b);animation:up .25s both}
+.batch-h{display:flex;align-items:center;justify-content:space-between;margin:12px 0 2px}
+.seg{display:inline-flex;border:1px solid var(--b);border-radius:8px;overflow:hidden}
+.seg button{background:var(--c);color:var(--m);border-radius:0;padding:5px 12px;font-size:.8rem;box-shadow:none}
+.seg button:hover{filter:none;box-shadow:none;background:rgba(127,127,127,.12)}
+.seg button.on.ok{background:#16a34a;color:#fff}.seg button.on.bag{background:#c2410c;color:#fff}
+.item .acts{justify-content:flex-end}

@@ -2,12 +2,12 @@
 import { useMemo, useState } from 'react';
 import { STATUS, groupBatches, lineText } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
-import { Check, Search, Ban, Trash } from '../icons';
+import { Search, Ban, Trash, Chev } from '../icons';
 import Line from '../line';
 import Modal from './modal';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export default function AdminOrders({ rows, call, reload, f, setF }) {
-  const [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
+  const [open, setOpen] = useState({}), [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
   const act = async (fn, args) => { if (await call(fn, args)) reload(); };
 
   const filtered = useMemo(() => {
@@ -19,6 +19,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
   const all = groupBatches(filtered);
   const isNew = (g) => g.some((o) => o.status === 'new'), isBag = (g) => g.some((o) => o.status === 'baghdad' || o.status === 'confirmed');
   const shown = all.filter((g) => f === 'all' || (f === 'new' ? isNew(g) : isBag(g)));
+  const byShop = (() => { const m = new Map(); shown.forEach((g) => { const id = g[0].shop_id; if (!m.has(id)) m.set(id, { id, name: g[0].shop_name, wa: g[0].shop_whatsapp, batches: [] }); m.get(id).batches.push(g); }); return [...m.values()]; })();
   const confirmed = filtered.filter((o) => o.status === 'confirmed');
   const copy = async () => {
     const t = confirmed.map((o) => `${o.shop_name}: ${lineText(o)}`).join('\n');
@@ -39,26 +40,36 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
     </div>
     {f === 'bag' && <div className="card"><button className="sec" onClick={copy} disabled={!confirmed.length}>{copied ? 'تم النسخ' : `نسخ قائمة بغداد المثبّتة (${confirmed.length})`}</button></div>}
     {!shown.length && <div className="card"><p className="m">لا توجد طلبات{q || type || range !== 'all' ? ' بهذه الفلاتر' : ''}</p></div>}
-    {shown.map((g) => (<div className="card" key={g[0].batch}>
-      <div className="row" style={{ alignItems: 'center' }}>
-        <div><b>{g[0].shop_name}</b> · <a dir="ltr" href={`https://wa.me/${g[0].shop_whatsapp}`} target="_blank" rel="noreferrer">{g[0].shop_whatsapp}</a>
-          <div className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</div></div>
-        <div className="icons" style={{ flex: '0 0 auto' }}>
-          {isNew(g) && <button className="sm" onClick={() => act('admin_set_order_status', { p_ids: g.filter((o) => o.status === 'new').map((o) => o.id), p_status: 'available' })}><Check /> الكل متوفر</button>}
-          <button className="ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
-      </div>
-      <ul className="rows">{g.map((o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
-        <Line o={o} />
-        <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
-          <div className="acts">
-            {['new', 'available', 'baghdad'].includes(o.status) && <>
-              <button className={'sm ' + (o.status === 'available' ? '' : 'sec')} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'available' })}>متوفر</button>
-              <button className={'sm ' + (o.status === 'baghdad' ? 'bag' : 'sec')} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad' })}>بغداد</button></>}
-            {o.status !== 'cancelled' && <button className="ib sm-ib" title="إلغاء مع ملاحظة" aria-label="إلغاء" onClick={() => setCancel(o)}><Ban /></button>}
-            <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button>
-          </div></div>
-      </li>))}</ul>
-    </div>))}
+    {byShop.map((sh) => {
+      const lines = sh.batches.flat(), nNew = lines.filter((o) => o.status === 'new').length, nBag = lines.filter((o) => o.status === 'baghdad').length;
+      const isOpen = open[sh.id] ?? nNew > 0;
+      return (<div className="card acc" key={sh.id}>
+        <button className="acc-h" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sh.id]: !isOpen })}>
+          <span className="avatar">{sh.name.trim().charAt(0)}</span>
+          <span className="grow"><b>{sh.name}</b><span className="m"> · {lines.length} عدسة</span></span>
+          {nNew > 0 && <i className="badge">{nNew} جديد</i>}{nBag > 0 && <i className="badge bag">{nBag} بغداد</i>}
+          <Chev className={'chev' + (isOpen ? ' up' : '')} />
+        </button>
+        {isOpen && <div className="acc-b">
+          <div className="m">واتساب: <a dir="ltr" href={`https://wa.me/${sh.wa}`} target="_blank" rel="noreferrer">{sh.wa}</a></div>
+          {sh.batches.map((g) => (<div key={g[0].batch}>
+            <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>
+              <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
+            <ul className="rows">{g.map((o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
+              <Line o={o} />
+              <div className="side">
+                {['new', 'available', 'baghdad'].includes(o.status)
+                  ? <div className="seg" role="group" aria-label="التوفر">
+                      <button className={o.status === 'available' ? 'on ok' : ''} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'available' })}>متوفر</button>
+                      <button className={o.status === 'baghdad' ? 'on bag' : ''} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad' })}>بغداد</button></div>
+                  : <span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>}
+                <div className="acts">
+                  {o.status !== 'cancelled' && <button className="ib sm-ib" title="إلغاء مع ملاحظة" aria-label="إلغاء" onClick={() => setCancel(o)}><Ban /></button>}
+                  <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button></div>
+              </div>
+            </li>))}</ul></div>))}
+        </div>}
+      </div>); })}
     {cancel && <CancelModal o={cancel} onClose={() => setCancel(null)} onSave={async (note) => { if (await call('admin_cancel_orders', { p_ids: [cancel.id], p_note: note })) { setCancel(null); reload(); } }} />}
   </>);
 }
