@@ -20,13 +20,14 @@ export default function Orders() {
     const items = EYES.filter(([k]) => eyes[k].on).map(([k]) => ({ type, eye: k, sph: eyes[k].sph, cyl: eyes[k].cyl, add: t.hasAdd ? eyes[k].add : 0, qty: eyes[k].qty, note }));
     if (!items.length) return setErr('فعّل عين وحدة على الأقل');
     setErr(''); setCart([...cart, ...items]); setNote('');
+    setEyes({ R: { ...eye0(), on: eyes.R.on }, L: { ...eye0(), on: eyes.L.on } });   // تصفير الدرجات والعدد للعدسة الجاية
   };
   const send = async () => {
     const batch = crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> c / 4).toString(16));
     const rows = cart.map((o) => ({ batch, shop_id: shop.id, type: o.type, sph: o.sph, cyl: o.cyl, add_pw: o.add, qty: o.qty, eye: o.eye, note: o.note.slice(0, 200) || null }));
     const { error } = await sb.from('orders').insert(rows);
     if (error) return setErr(error.message);
-    setCart([]); setErr(''); load(); setOk(true); setTimeout(() => setOk(false), 3000);
+    setCart([]); setErr(''); setEyes({ R: eye0(), L: eye0() }); setType(TYPES[0].key); setNote(''); load(); setOk(true); setTimeout(() => setOk(false), 3000);
   };
   return (<main><h1>طلب عدسات</h1>
     <div className="card"><label>نوع العدسة</label><select value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select></div>

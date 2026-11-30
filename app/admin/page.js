@@ -1,12 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import AdminOrders from './orders';
 import { sb, tempClient, emailOf } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
 export default function Admin() {
-  const [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [shops, setShops] = useState(null), [e, setE] = useState(''), [f, setF] = useState({ name: '', whatsapp: '', password: '' });
-  const load = async (k = key) => { const { data, error } = await sb.rpc('admin_list_shops', { p_key: k }); if (error) { setShops(null); return setE(error.message); } setE(''); setShops(data); try { sessionStorage.setItem('ak', k); } catch {} };
-  useEffect(() => { try { const k = sessionStorage.getItem('ak'); if (k) { setKey(k); load(k); } } catch {} }, []); // eslint-disable-line
+  const router = useRouter(), [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [shops, setShops] = useState(null), [e, setE] = useState(''), [f, setF] = useState({ name: '', whatsapp: '', password: '' });
+  const load = async (k = key) => { const { data, error } = await sb.rpc('admin_list_shops', { p_key: k }); if (error) { setShops(null); setE(error.message); return false; } setE(''); setShops(data); try { sessionStorage.setItem('ak', k); } catch {} return true; };
+  const out = () => { try { sessionStorage.removeItem('ak'); } catch {} router.replace('/'); };
+  useEffect(() => {
+    let k = ''; try { k = sessionStorage.getItem('ak') || ''; } catch {}
+    if (!k) return router.replace('/');
+    setKey(k); load(k).then((ok) => ok || out());
+  }, []); // eslint-disable-line
   const add = async () => {
     const wa = normPhone(f.whatsapp);
     if (!f.name.trim() || wa.length < 10 || f.password.length < 6) return setE('الاسم + رقم واتساب صحيح + كلمة سر 6 أحرف على الأقل');
@@ -29,7 +35,7 @@ export default function Admin() {
     const { error } = await sb.rpc('admin_delete_shop', { p_key: key, p_id: s.id }); error ? setE(error.message) : load();
   };
   return (<main style={{ maxWidth: 900 }}><h1>لوحة الإدارة</h1>
-    <div className="card"><div className="row"><input type="password" placeholder="مفتاح الأدمن" value={key} onChange={(x) => setKey(x.target.value)} /><button onClick={() => load()}>دخول</button></div></div>
+    <div className="row" style={{ justifyContent: 'flex-end' }}><button className="sec" style={{ flex: '0 0 auto' }} onClick={out}>تسجيل خروج</button></div>
     {e && <p className="err">{e}</p>}
     {shops && <div className="chips"><button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}>الطلبات</button><button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}>المحلات</button></div>}
     {shops && tab === 'orders' && <AdminOrders adminKey={key} setE={setE} />}

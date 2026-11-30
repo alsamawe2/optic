@@ -38,15 +38,24 @@ export default function Login() {
   const go = async (ev) => {
     ev.preventDefault(); setE('');
     if (!configured) return setE('التطبيق غير مربوط بـ Supabase بعد');
+    if (mode === 'admin') {
+      setBusy(true);
+      const { error } = await sb.rpc('admin_list_shops', { p_key: f.password });
+      setBusy(false);
+      if (error) return setE('مفتاح الأدمن غلط');
+      try { sessionStorage.setItem('ak', f.password); } catch {}
+      return r.replace('/admin/');
+    }
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(x.message); } setBusy(false);
   };
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
   return (<main style={{ maxWidth: 420 }}><div className="hero"><img src={`${BASE}/icons/logo.png`} alt="Anas Optics" width="200" height="200" className="logo" /><p>أهلاً بك في معرض أنس للبصريات</p></div>
     <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
-      <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button></div>
+      <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button>
+      <button className={mode === 'admin' ? 'on' : ''} onClick={() => setMode('admin')}>الأدمن</button></div>
     <form className="card" onSubmit={go}>
       {mode === 'up' && <><label><Store className="ic" /> اسم المحل</label><input value={f.name} onChange={set('name')} /></>}
-      <label><Phone className="ic" /> رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" />
-      <label><Lock className="ic" /> كلمة السر</label><input type="password" value={f.password} onChange={set('password')} />
-      {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'in' ? 'دخول' : 'تسجيل'}</button></form></main>);
+      {mode !== 'admin' && <><label><Phone className="ic" /> رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" /></>}
+      <label><Lock className="ic" /> {mode === 'admin' ? 'مفتاح الأدمن' : 'كلمة السر'}</label><input type="password" value={f.password} onChange={set('password')} />
+      {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'up' ? 'تسجيل' : 'دخول'}</button></form></main>);
 }
