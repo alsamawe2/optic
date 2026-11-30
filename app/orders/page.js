@@ -93,13 +93,13 @@ export default function Orders() {
       <div className="tiles">{TILES.map((x, i) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
         <button key={x.key} className="tile" style={{ '--ac': x.accent, animationDelay: `${i * 60}ms` }} onClick={() => { setCur(x.key); go('type'); }}>
           <Badge t={x} />{n > 0 && <i className="cnt">{n} بالطلب</i>}
-          <GlassesArt k={x.key} width={150} /><b>{x.label}</b><span className="en">{x.en}</span></button>); })}</div>
+          <GlassesArt k={x.key} width={112} /><b>{x.label}</b><span className="en">{x.en}</span></button>); })}</div>
     </>}
 
     {tab === 'new' && view === 'type' && <>
       <button className="back" onClick={() => go('home')}>← كل الأنواع</button>
       <div className="card hero2" style={{ borderTop: `4px solid ${tile.accent}` }}>
-        <GlassesArt k={tile.key} c={tile.variants ? color : undefined} width={150} />
+        <GlassesArt k={tile.key} c={tile.variants ? color : undefined} width={120} />
         <div><h2 style={{ margin: 0 }}>{tile.label}</h2><div className="m" dir="ltr" style={{ textAlign: 'start' }}>{tile.en}</div><div style={{ marginTop: 4 }}>{tile.desc}</div></div></div>
       <div className="swit">{TILES.map((x) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
         <button key={x.key} className={x.key === cur ? 'on' : ''} onClick={() => setCur(x.key)}>{x.label}{n > 0 && <i className="badge">{n}</i>}</button>); })}</div>
@@ -127,7 +127,7 @@ export default function Orders() {
       {!groups.length && <div className="card"><p className="m">القائمة فاضية. ارجع واختر نوع عدسة.</p></div>}
       {groups.map((g) => { const ty = typeOf(g.type), tl = tileOfType(g.type); return (
         <div className="card grp" key={g.type} style={{ borderTop: `4px solid ${tl.accent}` }}>
-          <div className="grp-h"><GlassesArt k={tl.key} c={colorOfType(g.type)} width={78} /><b>{ty.label}</b><span className="chip s-new">{g.rows.reduce((a, [o]) => a + o.qty, 0)} عدسة</span></div>
+          <div className="grp-h"><GlassesArt k={tl.key} c={colorOfType(g.type)} width={56} /><b>{ty.label}</b><span className="chip s-new">{g.rows.reduce((a, [o]) => a + o.qty, 0)} عدسة</span></div>
           <table className="sumt"><thead><tr><th>العين</th><th>SPH</th><th>CYL</th>{ty.hasAdd && <th>ADD</th>}<th>العدد</th><th /></tr></thead>
             <tbody>{g.rows.map(([o, i]) => <tr key={i}><td><span className={'eyeb ' + (o.eye === 'R' ? 'r' : 'l')}>{o.eye === 'R' ? 'يمين' : 'يسار'}</span></td>
               <td dir="ltr">{fmt(o.sph)}</td><td dir="ltr">{fmt(o.cyl)}</td>{ty.hasAdd && <td dir="ltr">{fmt(o.add)}</td>}<td><b>{o.qty}</b></td>
