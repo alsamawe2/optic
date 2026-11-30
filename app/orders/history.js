@@ -1,24 +1,46 @@
 'use client';
+import { useState } from 'react';
 import { STATUS, groupBatches } from '@/lib/status';
+import { TYPES } from '@/lib/lenses';
 import { sb } from '@/lib/supabase';
-import { Check } from '../icons';
+import { Check, X, Chev } from '../icons';
 import Line from '../line';
-export default function History({ hist, reload, setErr }) {
+const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const CHIPS = [['all', 'الكل'], ['new', 'قيد المراجعة'], ['baghdad', 'بانتظار قرارك'], ['available', 'متوفر']];
+export default function History({ hist, f, setF, reload, setErr }) {
+  const [open, setOpen] = useState({}), [range, setRange] = useState('all'), [type, setType] = useState('');
   const answer = async (id, yes) => {
     const { error } = await sb.rpc('shop_answer_order', { p_id: id, p_confirm: yes });
     error ? setErr(error.message) : reload();
   };
-  const groups = groupBatches(hist);
-  if (!groups.length) return <div className="card"><p className="m">لا توجد طلبات</p></div>;
-  return groups.map((g) => (
-    <div className="card" key={g[0].batch}>
-      <div className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</div>
-      {g.some((o) => o.status === 'baghdad') && <p className="note-bag">بعض العدسات غير متوفرة وتنطلب من بغداد. اضغط <b>تثبيت</b> إذا تريدها، أو <b>إلغاء</b>.</p>}
-      <ul className="rows">{g.map((o) => (
-        <li key={o.id} className={'item ' + STATUS[o.status].cls}>
-          <Line o={o} />
-          <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
-            {o.status === 'baghdad' && <div className="acts"><button className="sm" onClick={() => answer(o.id, true)}><Check /> تثبيت</button> <button className="sec sm" onClick={() => answer(o.id, false)}>إلغاء</button></div>}</div>
-        </li>))}</ul>
-    </div>));
+  const from = range === 'day' ? startOfDay() : range === 'week' ? Date.now() - 7 * 864e5 : 0;
+  const all = groupBatches(hist.filter((o) => new Date(o.created_at).getTime() >= from && (!type || o.type === type)));
+  const groups = all.filter((g) => f === 'all' || g.some((o) => o.status === f));
+  return (<>
+    <div className="filters">
+      <select value={range} onChange={(e) => setRange(e.target.value)}><option value="all">كل التواريخ</option><option value="day">اليوم</option><option value="week">آخر 7 أيام</option></select>
+      <select value={type} onChange={(e) => setType(e.target.value)}><option value="">كل الأنواع</option>{TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
+    </div>
+    <div className="chips">{CHIPS.map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} ({all.filter((g) => k === 'all' || g.some((o) => o.status === k)).length})</button>)}</div>
+    {!groups.length && <div className="card"><p className="m">لا توجد طلبات{f !== 'all' || type || range !== 'all' ? ' بهذه الفلاتر' : ''}</p></div>}
+    {groups.map((g, i) => {
+      const b = g[0].batch, ask = g.some((o) => o.status === 'baghdad'), isOpen = open[b] ?? (ask || i === 0);
+      const cnt = Object.keys(STATUS).map((k) => [k, g.filter((o) => o.status === k).length]).filter(([, n]) => n);
+      return (<div className="card acc" key={b}>
+        <button className="acc-h" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [b]: !isOpen })}>
+          <span className="grow"><b>{new Date(g[0].created_at).toLocaleDateString('ar-IQ')}</b><span className="m"> · {new Date(g[0].created_at).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })} · {g.length} عدسة</span></span>
+          {cnt.map(([k, n]) => <span key={k} className={'chip ' + STATUS[k].cls}>{n}</span>)}
+          <Chev className={'chev' + (isOpen ? ' up' : '')} />
+        </button>
+        {isOpen && <div className="acc-b">
+          {ask && <p className="note-bag">بعض العدسات غير متوفرة وتنطلب من بغداد. اضغط <b>تثبيت</b> إذا تريدها، أو <b>إلغاء</b>.</p>}
+          <ul className="rows">{g.map((o) => (
+            <li key={o.id} className={'item ' + STATUS[o.status].cls}>
+              <Line o={o} />
+              <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
+                {o.status === 'baghdad' && <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء</button></div>}</div>
+            </li>))}</ul>
+        </div>}
+      </div>); })}
+  </>);
 }

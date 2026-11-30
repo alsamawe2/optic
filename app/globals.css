@@ -148,3 +148,6 @@ button.acc-h:hover{filter:none;background:rgba(14,116,144,.06);box-shadow:none}
 .seg button:hover{filter:none;box-shadow:none;background:rgba(127,127,127,.12)}
 .seg button.on.ok{background:#16a34a;color:#fff}.seg button.on.bag{background:#c2410c;color:#fff}
 .item .acts{justify-content:flex-end}
+.seg button.go{background:#16a34a;color:#fff}.seg button.no{background:var(--c);color:#b91c1c}
+.seg button svg{width:14px;height:14px}
+.acc-h .chip{padding:1px 9px}
