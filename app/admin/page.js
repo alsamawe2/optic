@@ -16,6 +16,16 @@ export default function Admin() {
     setF({ name: '', whatsapp: '', password: '' }); load();
   };
   const reset = async (s) => { const p = prompt('كلمة السر الجديدة (6+ أحرف)'); if (!p) return; const { error } = await sb.rpc('admin_reset_password', { p_key: key, p_whatsapp: s.whatsapp, p_password: p }); error ? setE(error.message) : alert('تم'); };
+  const edit = async (s) => {
+    const name = prompt('اسم المحل', s.name); if (name === null) return;
+    const wa = prompt('رقم واتساب المحل', s.whatsapp); if (wa === null) return;
+    const { error } = await sb.rpc('admin_update_shop', { p_key: key, p_id: s.id, p_name: name, p_whatsapp: normPhone(wa) });
+    error ? setE(error.code === '23505' ? 'الرقم مسجل لمحل آخر' : error.message) : load();
+  };
+  const del = async (s) => {
+    if (!confirm(`حذف "${s.name}" نهائياً مع مخزونه وطلباته؟`)) return;
+    const { error } = await sb.rpc('admin_delete_shop', { p_key: key, p_id: s.id }); error ? setE(error.message) : load();
+  };
   return (<main style={{ maxWidth: 640 }}><h1>إدارة المحلات</h1>
     <div className="card"><div className="row"><input type="password" placeholder="مفتاح الأدمن" value={key} onChange={(x) => setKey(x.target.value)} /><button onClick={load}>دخول</button></div></div>
     {e && <p className="err">{e}</p>}
@@ -24,6 +34,6 @@ export default function Admin() {
       <input dir="ltr" inputMode="tel" placeholder="رقم واتساب المحل 07xxxxxxxxx" value={f.whatsapp} onChange={(x) => setF({ ...f, whatsapp: x.target.value })} /><br /><br />
       <input placeholder="كلمة السر" value={f.password} onChange={(x) => setF({ ...f, password: x.target.value })} /><br /><br /><button onClick={add}>حفظ</button></div>
       <div className="card"><h2>المحلات ({shops.length})</h2><table className="l"><tbody>{shops.map((s) => <tr key={s.id}><td>{s.name}</td>
-        <td dir="ltr"><a href={`https://wa.me/${s.whatsapp}`} target="_blank">{s.whatsapp}</a></td><td><button className="sec" onClick={() => reset(s)}>كلمة سر</button></td></tr>)}</tbody></table></div></>}
+        <td dir="ltr"><a href={`https://wa.me/${s.whatsapp}`} target="_blank">{s.whatsapp}</a></td><td style={{ whiteSpace: 'nowrap' }}><button className="sec" onClick={() => edit(s)}>تعديل</button> <button className="sec" onClick={() => reset(s)}>كلمة سر</button> <button className="del" onClick={() => del(s)}>حذف</button></td></tr>)}</tbody></table></div></>}
   </main>);
 }

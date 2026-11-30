@@ -63,3 +63,22 @@ grant execute on function admin_list_shops(text), admin_add_shop(text,uuid,text,
 drop policy if exists "self register" on shops;
 create policy "self register" on shops for insert to authenticated
   with check (id = auth.uid() and (auth.jwt() ->> 'email') = whatsapp || '@optic.shop' and length(name) between 1 and 100);
+
+-- حذف وتعديل محل (أدمن)
+create or replace function admin_delete_shop(p_key text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin perform _chk(p_key); delete from auth.users where id = p_id; end $$;   -- يحذف المحل ومخزونه وطلباته تلقائياً
+
+create or replace function admin_update_shop(p_key text, p_id uuid, p_name text, p_whatsapp text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  if length(trim(p_name)) = 0 or length(p_whatsapp) < 10 then raise exception 'بيانات غير صحيحة'; end if;
+  update shops set name = trim(p_name), whatsapp = p_whatsapp where id = p_id;
+  update auth.users set email = p_whatsapp || '@optic.shop' where id = p_id;
+  begin
+    update auth.identities set provider_id = p_whatsapp || '@optic.shop',
+      identity_data = jsonb_set(identity_data, '{email}', to_jsonb(p_whatsapp || '@optic.shop')) where user_id = p_id and provider = 'email';
+  exception when others then null; end;
+end $$;
+grant execute on function admin_delete_shop(text,uuid), admin_update_shop(text,uuid,text,text) to anon, authenticated;
