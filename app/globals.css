@@ -151,3 +151,34 @@ button.acc-h:hover{filter:none;background:rgba(14,116,144,.06);box-shadow:none}
 .seg button.go{background:#16a34a;color:#fff}.seg button.no{background:var(--c);color:#b91c1c}
 .seg button svg{width:14px;height:14px}
 .acc-h .chip{padding:1px 9px}
+
+/* ===== شاشة الأنواع + رسومات النظارات ===== */
+main.has-bar{padding-bottom:96px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:6px}
+@media(min-width:640px){.tiles{grid-template-columns:repeat(3,1fr)}}
+button.tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--t);border:1px solid var(--b);border-top:4px solid var(--ac);border-radius:16px;padding:20px 8px 14px;box-shadow:0 2px 8px rgba(0,0,0,.05);
+  background:radial-gradient(circle at 80% 8%,color-mix(in srgb,var(--ac) 22%,transparent),transparent 58%),var(--c);animation:up .45s both}
+button.tile:hover{transform:translateY(-4px);box-shadow:0 14px 26px rgba(0,0,0,.14);filter:none}
+button.tile b{font-size:1.1rem;margin-top:4px}button.tile .en{font-size:.74rem;color:var(--m);direction:ltr}
+.art{overflow:visible;animation:bob 4.5s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+button.tile:hover .art{animation:wiggle .7s}
+@keyframes wiggle{25%{transform:rotate(-4deg) scale(1.06)}60%{transform:rotate(3deg) scale(1.06)}}
+.glint{opacity:0}button.tile:hover .glint,.hero2:hover .glint{animation:glint .9s ease-out}
+@keyframes glint{0%{transform:translateX(-40px);opacity:0}30%{opacity:.5}100%{transform:translateX(50px);opacity:0}}
+.twinkle{animation:twinkle 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes twinkle{50%{opacity:.35;transform:scale(.7)}}
+.bdg{position:absolute;top:8px;inset-inline-start:8px;background:rgba(127,127,127,.15);border-radius:99px;padding:1px 9px;font-size:.72rem;font-weight:700;display:flex;gap:3px;align-items:center}
+.bdg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.cnt{position:absolute;top:8px;inset-inline-end:8px;background:#ea580c;color:#fff;font-style:normal;border-radius:99px;font-size:.7rem;font-weight:700;padding:1px 8px}
+.cartbar{position:fixed;bottom:0;inset-inline:0;background:var(--c);border-top:1px solid var(--b);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:8;box-shadow:0 -6px 18px rgba(0,0,0,.08);animation:up .3s both}
+button.back{background:transparent;color:var(--p);border:1px solid var(--b);box-shadow:none;margin:4px 0 8px;padding:6px 12px}
+.hero2{display:flex;align-items:center;gap:14px}
+.swit{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;margin:0 -2px}
+.swit button{flex:0 0 auto;background:var(--c);color:var(--t);border:1px solid var(--b);box-shadow:none;padding:6px 12px;white-space:nowrap}.swit button.on{background:var(--p);color:#fff;border-color:var(--p)}
+.seg.big{display:flex;width:100%}.seg.big button{flex:1;padding:10px;font-size:1rem}
+.seg button.on.blue{background:#2563eb;color:#fff}.seg button.on.green{background:#16a34a;color:#fff}
+.sumh{display:flex;align-items:center;justify-content:space-between}.tot{text-align:center;background:var(--p);color:#fff;border-radius:12px;padding:6px 16px}.tot b{display:block;font-size:1.7rem;line-height:1}.tot span{font-size:.8rem}
+.grp-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}.grp-h b{flex:1;font-size:1.05rem}
+table.sumt{width:100%;border-collapse:collapse;text-align:center}.sumt th{font-size:.8rem;color:var(--m);padding:4px}.sumt td{padding:7px 4px;border-top:1px solid var(--b)}.sumt tbody tr:nth-child(even){background:rgba(127,127,127,.06)}
+.sendbtn{background:#16a34a}
