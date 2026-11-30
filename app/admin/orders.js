@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { sb } from '@/lib/supabase';
 import { STATUS, groupBatches, lineText } from '@/lib/status';
+import Line from '../line';
 import { Check } from '../icons';
 export default function AdminOrders({ adminKey, setE }) {
   const [rows, setRows] = useState([]), [f, setF] = useState('new'), [copied, setCopied] = useState(false);
@@ -34,15 +35,15 @@ export default function AdminOrders({ adminKey, setE }) {
       <div className="row" style={{ alignItems: 'center' }}>
         <div><b>{g[0].shop_name}</b> · <a dir="ltr" href={`https://wa.me/${g[0].shop_whatsapp}`} target="_blank" rel="noreferrer">{g[0].shop_whatsapp}</a>
           <div className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</div></div>
-        {g.some((o) => o.status === 'new') && <button onClick={() => set(g.filter((o) => o.status === 'new').map((o) => o.id), 'available')}><Check /> الكل متوفر</button>}
+        {g.some((o) => o.status === 'new') && <button className="sm" style={{ flex: '0 0 auto' }} onClick={() => set(g.filter((o) => o.status === 'new').map((o) => o.id), 'available')}><Check /> الكل متوفر</button>}
       </div>
-      <table className="l"><tbody>{g.map((o) => (<tr key={o.id}>
-        <td dir="auto">{lineText(o)}{o.note && <div className="m">{o.note}</div>}</td>
-        <td><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span></td>
-        <td style={{ whiteSpace: 'nowrap' }}>{['new', 'available', 'baghdad'].includes(o.status) && <>
-          <button className={o.status === 'available' ? '' : 'sec'} onClick={() => set([o.id], 'available')}>متوفر</button>{' '}
-          <button className={o.status === 'baghdad' ? 'bag' : 'sec'} onClick={() => set([o.id], 'baghdad')}>غير متوفر: بغداد</button></>}</td>
-      </tr>))}</tbody></table>
+      <ul className="rows">{g.map((o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
+        <Line o={o} />
+        <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
+          {['new', 'available', 'baghdad'].includes(o.status) && <div className="acts">
+            <button className={'sm ' + (o.status === 'available' ? '' : 'sec')} onClick={() => set([o.id], 'available')}>متوفر</button>
+            <button className={'sm ' + (o.status === 'baghdad' ? 'bag' : 'sec')} onClick={() => set([o.id], 'baghdad')}>بغداد</button></div>}</div>
+      </li>))}</ul>
     </div>))}
   </>);
 }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AdminOrders from './orders';
+import { Edit, Key, Trash } from '../icons';
 import { sb, tempClient, emailOf } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
 export default function Admin() {
@@ -43,7 +44,11 @@ export default function Admin() {
       <input placeholder="اسم المحل" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /><br /><br />
       <input dir="ltr" inputMode="tel" placeholder="رقم واتساب المحل 07xxxxxxxxx" value={f.whatsapp} onChange={(x) => setF({ ...f, whatsapp: x.target.value })} /><br /><br />
       <input placeholder="كلمة السر" value={f.password} onChange={(x) => setF({ ...f, password: x.target.value })} /><br /><br /><button onClick={add}>حفظ</button></div>
-      <div className="card"><h2>المحلات ({shops.length})</h2><table className="l"><tbody>{shops.map((s) => <tr key={s.id}><td>{s.name}</td>
-        <td dir="ltr"><a href={`https://wa.me/${s.whatsapp}`} target="_blank">{s.whatsapp}</a></td><td style={{ whiteSpace: 'nowrap' }}><button className="sec" onClick={() => edit(s)}>تعديل</button> <button className="sec" onClick={() => reset(s)}>كلمة سر</button> <button className="del" onClick={() => del(s)}>حذف</button></td></tr>)}</tbody></table></div></>}
+      <div className="card"><h2>المحلات ({shops.length})</h2><ul className="rows">{shops.map((s) => <li key={s.id} className="item shop">
+        <span className="avatar">{s.name.trim().charAt(0)}</span>
+        <div className="grow"><b>{s.name}</b><div><a dir="ltr" className="m" href={`https://wa.me/${s.whatsapp}`} target="_blank" rel="noreferrer">{s.whatsapp}</a></div></div>
+        <div className="icons"><button className="ib" title="تعديل" aria-label="تعديل" onClick={() => edit(s)}><Edit /></button>
+          <button className="ib" title="كلمة سر" aria-label="كلمة سر" onClick={() => reset(s)}><Key /></button>
+          <button className="ib danger" title="حذف" aria-label="حذف" onClick={() => del(s)}><Trash /></button></div></li>)}</ul></div></>}
   </main>);
 }

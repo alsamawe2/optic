@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, Plus, Trash, Send, Check } from '../icons';
 import History from './history';
+import Line from '../line';
 import Nav from '../nav';
 import { sb } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
@@ -42,9 +43,8 @@ export default function Orders() {
         </tr>); })}</tbody></table></div>
     <div className="card"><input placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
       {err && !cart.length && <p className="err">{err}</p>}</div>
-    {cart.length > 0 && <div className="card"><h2>الطلب الحالي</h2><table className="l"><tbody>{cart.map((o, i) => <tr key={i}>
-      <td>{typeOf(o.type).label}</td><td>{o.eye === 'R' ? 'يمين' : 'يسار'}</td><td dir="ltr">{fmt(o.sph)} / {fmt(o.cyl)}{typeOf(o.type).hasAdd && ` / ADD ${fmt(o.add)}`}</td><td>×{o.qty}</td>
-      <td><button className="del" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></td></tr>)}</tbody></table>
+    {cart.length > 0 && <div className="card"><h2>الطلب الحالي</h2><ul className="rows">{cart.map((o, i) => <li key={i} className="item s-new"><Line o={{ ...o, add_pw: o.add }} />
+      <div className="side"><button className="del sm" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></div></li>)}</ul>
       {err && <p className="err">{err}</p>}<br /><button onClick={send}><Send /> إرسال الطلب</button></div>}
     <h2>طلباتي</h2><History hist={hist} reload={load} setErr={setErr} />
     {ok && <div className="toast"><Check /> تم إرسال الطلب</div>}<Nav /></main>);
