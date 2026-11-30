@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sb, emailOf, configured } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
-import { Glasses, Store, Phone, Lock } from './icons';
+import { Store, Phone, Lock } from './icons';
+import { BASE } from '@/lib/supabase';
 export default function Login() {
   const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
@@ -40,7 +41,7 @@ export default function Login() {
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(x.message); } setBusy(false);
   };
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
-  return (<main style={{ maxWidth: 420 }}><div className="hero"><Glasses width={72} height={72} className="float" /><p>أهلاً بك في معرض أنس للبصريات</p></div>
+  return (<main style={{ maxWidth: 420 }}><div className="hero"><img src={`${BASE}/icons/logo.png`} alt="Anas Optics" width="200" height="200" className="logo" /><p>أهلاً بك في معرض أنس للبصريات</p></div>
     <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
       <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button></div>
     <form className="card" onSubmit={go}>

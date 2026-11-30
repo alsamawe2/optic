@@ -1,4 +1,4 @@
-:root{--p:#0f766e;--bg:#f6f8f8;--c:#fff;--t:#14211f;--m:#64748b;--b:#d7e0de;--r:#b91c1c}
+:root{--p:#0e7490;--bg:#f6f8f8;--c:#fff;--t:#14211f;--m:#64748b;--b:#d7e0de;--r:#b91c1c}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1514;--c:#162220;--t:#e6f0ee;--m:#93a5a1;--b:#2a3b38}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,'Segoe UI',Tahoma,sans-serif}
 main{max-width:1100px;margin:0 auto;padding:12px 12px 80px}
@@ -50,3 +50,9 @@ table.l tr{animation:slide .35s both}@keyframes slide{from{opacity:0;transform:t
 .toast{position:fixed;bottom:78px;inset-inline:16px;margin:auto;max-width:360px;background:#166534;color:#fff;padding:12px 16px;border-radius:12px;display:flex;align-items:center;gap:8px;justify-content:center;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:pop .4s both}
 @keyframes pop{from{opacity:0;transform:translateY(20px) scale(.9)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ===== هوية اللوغو ===== */
+header.top{background:#dbe5ee;color:#10224a;animation:none;border-bottom:3px solid #2a9db5;box-shadow:0 4px 14px rgba(16,34,74,.18);padding:6px 12px;font-size:1.2rem}
+header.top img{display:block;animation:pop .6s both}
+.hero{color:#10224a}.hero img.logo{border-radius:50%;box-shadow:0 10px 30px rgba(16,34,74,.25);animation:float 3.5s ease-in-out infinite;max-width:60vw;height:auto}
+@media(prefers-color-scheme:dark){header.top{color:#10224a}}
