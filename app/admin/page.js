@@ -1,54 +1,75 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { sb } from '@/lib/supabase';
+import { groupBatches } from '@/lib/status';
 import AdminOrders from './orders';
-import { Edit, Key, Trash } from '../icons';
-import { sb, tempClient, emailOf } from '@/lib/supabase';
-import { normPhone } from '@/lib/lenses';
+import AdminShops from './shops';
+import { List, Store, Out, Bell, BellOff } from '../icons';
+
+const beep = () => { try {
+  const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+  o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.setValueAtTime(0.15, a.currentTime); o.start(); o.stop(a.currentTime + 0.25);
+  setTimeout(() => a.close(), 600); } catch {} };
+const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
 export default function Admin() {
-  const router = useRouter(), [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [shops, setShops] = useState(null), [e, setE] = useState(''), [f, setF] = useState({ name: '', whatsapp: '', password: '' });
-  const load = async (k = key) => { const { data, error } = await sb.rpc('admin_list_shops', { p_key: k }); if (error) { setShops(null); setE(error.message); return false; } setE(''); setShops(data); try { sessionStorage.setItem('ak', k); } catch {} return true; };
-  const out = () => { try { sessionStorage.removeItem('ak'); } catch {} router.replace('/'); };
+  const router = useRouter();
+  const [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [of, setOf] = useState('new');
+  const [shops, setShops] = useState(null), [rows, setRows] = useState([]), [e, setE] = useState(''), [sound, setSound] = useState(true), [flash, setFlash] = useState('');
+  const prevNew = useRef(null);
+
+  const out = useCallback(() => { try { sessionStorage.removeItem('ak'); } catch {} router.replace('/'); }, [router]);
+  const call = useCallback(async (fn, args) => {
+    const { error } = await sb.rpc(fn, { p_key: key, ...args });
+    if (error) { setE(error.message); return false; } setE(''); return true;
+  }, [key]);
+  const reload = useCallback(async (k = key) => {
+    const [s, o] = await Promise.all([sb.rpc('admin_list_shops', { p_key: k }), sb.rpc('admin_list_orders', { p_key: k })]);
+    if (s.error || o.error) { setE((s.error || o.error).message); return false; }
+    setShops(s.data); setRows(o.data || []); return true;
+  }, [key]);
+
   useEffect(() => {
-    let k = ''; try { k = sessionStorage.getItem('ak') || ''; } catch {}
+    let k = ''; try { k = sessionStorage.getItem('ak') || ''; setSound(localStorage.getItem('snd') !== '0'); } catch {}
     if (!k) return router.replace('/');
-    setKey(k); load(k).then((ok) => ok || out());
+    setKey(k); reload(k).then((ok) => ok || out());
   }, []); // eslint-disable-line
-  const add = async () => {
-    const wa = normPhone(f.whatsapp);
-    if (!f.name.trim() || wa.length < 10 || f.password.length < 6) return setE('الاسم + رقم واتساب صحيح + كلمة سر 6 أحرف على الأقل');
-    const { data, error } = await tempClient().auth.signUp({ email: emailOf(wa), password: f.password });
-    if (error) return setE(/already/i.test(error.message) ? 'الرقم مسجل مسبقاً' : error.message);
-    if (!data.user?.identities?.length) return setE('الرقم مسجل مسبقاً');
-    const r = await sb.rpc('admin_add_shop', { p_key: key, p_id: data.user.id, p_name: f.name.trim(), p_whatsapp: wa });
-    if (r.error) return setE(r.error.message);
-    setF({ name: '', whatsapp: '', password: '' }); load();
-  };
-  const reset = async (s) => { const p = prompt('كلمة السر الجديدة (6+ أحرف)'); if (!p) return; const { error } = await sb.rpc('admin_reset_password', { p_key: key, p_whatsapp: s.whatsapp, p_password: p }); error ? setE(error.message) : alert('تم'); };
-  const edit = async (s) => {
-    const name = prompt('اسم المحل', s.name); if (name === null) return;
-    const wa = prompt('رقم واتساب المحل', s.whatsapp); if (wa === null) return;
-    const { error } = await sb.rpc('admin_update_shop', { p_key: key, p_id: s.id, p_name: name, p_whatsapp: normPhone(wa) });
-    error ? setE(error.code === '23505' ? 'الرقم مسجل لمحل آخر' : error.message) : load();
-  };
-  const del = async (s) => {
-    if (!confirm(`حذف "${s.name}" نهائياً مع مخزونه وطلباته؟`)) return;
-    const { error } = await sb.rpc('admin_delete_shop', { p_key: key, p_id: s.id }); error ? setE(error.message) : load();
-  };
-  return (<main style={{ maxWidth: 900 }}><h1>لوحة الإدارة</h1>
-    <div className="row" style={{ justifyContent: 'flex-end' }}><button className="sec" style={{ flex: '0 0 auto' }} onClick={out}>تسجيل خروج</button></div>
-    {e && <p className="err">{e}</p>}
-    {shops && <div className="chips"><button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}>الطلبات</button><button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}>المحلات</button></div>}
-    {shops && tab === 'orders' && <AdminOrders adminKey={key} setE={setE} />}
-    {shops && tab === 'shops' && <><div className="card"><h2>إضافة محل</h2>
-      <input placeholder="اسم المحل" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /><br /><br />
-      <input dir="ltr" inputMode="tel" placeholder="رقم واتساب المحل 07xxxxxxxxx" value={f.whatsapp} onChange={(x) => setF({ ...f, whatsapp: x.target.value })} /><br /><br />
-      <input placeholder="كلمة السر" value={f.password} onChange={(x) => setF({ ...f, password: x.target.value })} /><br /><br /><button onClick={add}>حفظ</button></div>
-      <div className="card"><h2>المحلات ({shops.length})</h2><ul className="rows">{shops.map((s) => <li key={s.id} className="item shop">
-        <span className="avatar">{s.name.trim().charAt(0)}</span>
-        <div className="grow"><b>{s.name}</b><div><a dir="ltr" className="m" href={`https://wa.me/${s.whatsapp}`} target="_blank" rel="noreferrer">{s.whatsapp}</a></div></div>
-        <div className="icons"><button className="ib" title="تعديل" aria-label="تعديل" onClick={() => edit(s)}><Edit /></button>
-          <button className="ib" title="كلمة سر" aria-label="كلمة سر" onClick={() => reset(s)}><Key /></button>
-          <button className="ib danger" title="حذف" aria-label="حذف" onClick={() => del(s)}><Trash /></button></div></li>)}</ul></div></>}
+  useEffect(() => { if (!key) return; const t = setInterval(() => reload(), 15000); return () => clearInterval(t); }, [key, reload]);
+
+  const batches = useMemo(() => groupBatches(rows), [rows]);
+  const nNew = batches.filter((g) => g.some((o) => o.status === 'new')).length;
+  const nBag = rows.filter((o) => o.status === 'baghdad').length, nConf = rows.filter((o) => o.status === 'confirmed').length;
+  const today = batches.filter((g) => new Date(g[0].created_at).getTime() >= startOfDay()).length;
+  const active = shops ? shops.filter((s) => !s.disabled).length : 0;
+
+  useEffect(() => { // إشعار عند وصول طلب جديد + عدّاد بعنوان التبويب
+    document.title = nNew ? `(${nNew}) لوحة الإدارة` : 'لوحة الإدارة';
+    if (prevNew.current !== null && nNew > prevNew.current) { setFlash('وصل طلب جديد'); setTimeout(() => setFlash(''), 4000); if (sound) beep(); }
+    if (shops) prevNew.current = nNew;
+  }, [nNew, shops, sound]);
+  useEffect(() => () => { document.title = 'معرض أنس للبصريات'; }, []);
+  const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem('snd', v ? '1' : '0'); } catch {} if (v) beep(); };
+  const go = (t, f) => { setTab(t); if (f) setOf(f); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  return (<main style={{ maxWidth: 1000 }}>
+    <div className="adm-top"><h1>لوحة الإدارة</h1>
+      <div className="icons"><button className="ib" title={sound ? 'كتم الصوت' : 'تشغيل الصوت'} aria-label="الصوت" onClick={toggleSound}>{sound ? <Bell /> : <BellOff />}</button>
+        <button className="ib" title="خروج" aria-label="خروج" onClick={out}><Out /></button></div></div>
+    {shops && <>
+      <div className="stats">
+        <button className="stat" onClick={() => go('orders', 'new')}><b className={nNew ? 'hot' : ''}>{nNew}</b><span>طلبات جديدة</span></button>
+        <button className="stat" onClick={() => go('orders', 'bag')}><b>{nBag}</b><span>بانتظار تثبيت بغداد{nConf ? ` · مثبّت ${nConf}` : ''}</span></button>
+        <button className="stat" onClick={() => go('orders', 'all')}><b>{today}</b><span>طلبات اليوم</span></button>
+        <button className="stat" onClick={() => go('shops')}><b>{active}</b><span>محل فعّال{shops.length - active ? ` · معطّل ${shops.length - active}` : ''}</span></button>
+      </div>
+      <div className="tabs">
+        <button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}><List /> الطلبات{nNew > 0 && <i className="badge">{nNew}</i>}</button>
+        <button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}><Store /> المحلات<i className="badge soft">{shops.length}</i></button>
+      </div></>}
+    {flash && <div className="toast" style={{ bottom: 'auto', top: 70 }}><Bell /> {flash}</div>}
+    {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
+    {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={reload} f={of} setF={setOf} />}
+    {shops && tab === 'shops' && <AdminShops shops={shops} rows={rows} call={call} reload={reload} adminKey={key} setE={setE} />}
   </main>);
 }

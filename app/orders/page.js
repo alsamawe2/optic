@@ -14,7 +14,7 @@ const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;
 export default function Orders() {
   const shop = useShop(), [type, setType] = useState(TYPES[0].key), [eyes, setEyes] = useState({ R: eye0(), L: eye0() });
   const [note, setNote] = useState(''), [cart, setCart] = useState([]), [hist, setHist] = useState([]), [err, setErr] = useState(''), [ok, setOk] = useState(false);
-  const load = () => sb.from('orders').select('id,batch,type,sph,cyl,add_pw,qty,eye,note,status,created_at').order('id', { ascending: false }).limit(300).then(({ data }) => setHist(data || []));
+  const load = () => sb.from('orders').select('id,batch,type,sph,cyl,add_pw,qty,eye,note,status,admin_note,created_at').order('id', { ascending: false }).limit(300).then(({ data }) => setHist(data || []));
   useEffect(() => { if (!shop) return; load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [shop]);
   const t = typeOf(type), setEye = (k, o) => setEyes({ ...eyes, [k]: { ...eyes[k], ...o } });
   const addItem = () => {

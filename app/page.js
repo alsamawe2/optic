@@ -8,13 +8,17 @@ import { BASE } from '@/lib/supabase';
 export default function Login() {
   const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
-  useEffect(() => { sb.auth.getSession().then(({ data }) => data.session && r.replace('/orders/')); }, [r]);
-  const hasShop = async () => { const { data, error } = await sb.from('shops').select('id').maybeSingle(); return { ok: !error && !!data, error }; };
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('disabled')) setE('هذا الحساب معطّل. تواصل مع الإدارة');
+    sb.auth.getSession().then(({ data }) => data.session && r.replace('/orders/'));
+  }, [r]);
+  const hasShop = async () => { const { data, error } = await sb.from('shops').select('id,disabled').maybeSingle(); return { ok: !error && !!data, disabled: !!data?.disabled, error }; };
   const signIn = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(f.whatsapp), password: f.password });
     if (error) return /confirm/i.test(error.message) ? 'الحساب غير مؤكد: أوقف Confirm email بـ Supabase' : 'الرقم أو كلمة السر غلط';
     const s = await hasShop();
     if (s.error) { await sb.auth.signOut(); return 'خطأ قاعدة البيانات: ' + s.error.message; }
+    if (s.disabled) { await sb.auth.signOut(); return 'هذا الحساب معطّل. تواصل مع الإدارة'; }
     if (!s.ok) { await sb.auth.signOut(); return 'الحساب بدون محل. اضغط "حساب جديد" وأكمل التسجيل'; }
     r.replace('/orders/');
   };

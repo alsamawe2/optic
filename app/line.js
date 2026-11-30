@@ -8,5 +8,6 @@ export default function Line({ o }) {
       <span className="qty">×{o.qty}</span></div>
     <div className="vals" dir="ltr"><span>SPH {fmt(+o.sph)}</span><span>CYL {fmt(+o.cyl)}</span>{add > 0 && <span>ADD {fmt(add)}</span>}</div>
     {o.note && <div className="m">{o.note}</div>}
+    {o.admin_note && <div className="adm">الإدارة: {o.admin_note}</div>}
   </div>);
 }

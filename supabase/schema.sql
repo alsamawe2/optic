@@ -31,10 +31,6 @@ begin
 end $$;
 revoke all on function _chk(text) from public, anon, authenticated;
 
-create or replace function admin_list_shops(p_key text) returns table(id uuid, name text, whatsapp text, created_at timestamptz)
-language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); return query select s.id,s.name,s.whatsapp,s.created_at from shops s order by s.created_at desc; end $$;
-
 create or replace function admin_add_shop(p_key text, p_id uuid, p_name text, p_whatsapp text) returns void
 language plpgsql security definer set search_path = public as $$
 begin perform _chk(p_key); insert into shops(id,name,whatsapp) values(p_id,p_name,p_whatsapp); end $$;
@@ -46,7 +42,7 @@ begin
   if length(p_password) < 6 then raise exception 'كلمة السر قصيرة'; end if;
   update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')) where email = p_whatsapp || '@optic.shop';
 end $$;
-grant execute on function admin_list_shops(text), admin_add_shop(text,uuid,text,text), admin_reset_password(text,text,text) to anon, authenticated;
+grant execute on function admin_add_shop(text,uuid,text,text), admin_reset_password(text,text,text) to anon, authenticated;
 
 -- تسجيل ذاتي: صاحب المحل ينشئ محله بنفسه (الرقم لازم يطابق إيميل حسابه)
 drop policy if exists "self register" on shops;
@@ -84,16 +80,6 @@ alter table orders add column if not exists updated_at timestamptz default now()
 alter table orders drop constraint if exists orders_status_chk;
 alter table orders add constraint orders_status_chk check (status in ('new','available','baghdad','confirmed','cancelled'));
 
-create or replace function admin_list_orders(p_key text)
-returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
-              add_pw numeric, qty int, eye text, note text, status text, created_at timestamptz)
-language plpgsql security definer set search_path = public as $$
-begin
-  perform _chk(p_key);
-  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.created_at
-    from orders o join shops s on s.id = o.shop_id order by o.created_at desc, o.id limit 500;
-end $$;
-
 create or replace function admin_set_order_status(p_key text, p_ids bigint[], p_status text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -109,5 +95,59 @@ begin
    where id = p_id and shop_id = auth.uid() and status = 'baghdad';
   if not found then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
 end $$;
-grant execute on function admin_list_orders(text), admin_set_order_status(text,bigint[],text) to anon, authenticated;
+grant execute on function admin_set_order_status(text,bigint[],text) to anon, authenticated;
 grant execute on function shop_answer_order(bigint,boolean) to authenticated;
+
+-- ===== لوحة الإدارة: تعطيل محل، إلغاء/حذف طلب، تفاصيل أكثر ===== --
+alter table shops add column if not exists disabled boolean not null default false;
+alter table orders add column if not exists admin_note text;
+
+-- المحل المعطّل ما يقدر يرسل طلب
+drop policy if exists "own orders add" on orders;
+create policy "own orders add" on orders for insert to authenticated
+  with check (shop_id = auth.uid() and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled));
+
+drop function if exists admin_list_shops(text);
+create function admin_list_shops(p_key text)
+returns table(id uuid, name text, whatsapp text, created_at timestamptz, disabled boolean)
+language plpgsql security definer set search_path = public as $$
+begin perform _chk(p_key); return query select s.id,s.name,s.whatsapp,s.created_at,s.disabled from shops s order by s.created_at desc; end $$;
+
+drop function if exists admin_list_orders(text);
+create function admin_list_orders(p_key text)
+returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
+              add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at
+    from orders o join shops s on s.id = o.shop_id order by o.created_at desc, o.id limit 1000;
+end $$;
+
+create or replace function admin_set_shop_disabled(p_key text, p_id uuid, p_disabled boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin perform _chk(p_key); update shops set disabled = p_disabled where id = p_id; end $$;
+
+create or replace function admin_cancel_orders(p_key text, p_ids bigint[], p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  update orders set status = 'cancelled', admin_note = nullif(left(trim(coalesce(p_note,'')), 200), ''), updated_at = now()
+   where id = any(p_ids) and status in ('new','available','baghdad','confirmed');
+end $$;
+
+create or replace function admin_delete_orders(p_key text, p_ids bigint[]) returns void
+language plpgsql security definer set search_path = public as $$
+begin perform _chk(p_key); delete from orders where id = any(p_ids); end $$;
+
+create or replace function shop_answer_order(p_id bigint, p_confirm boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update orders set status = case when p_confirm then 'confirmed' else 'cancelled' end, updated_at = now()
+   where id = p_id and shop_id = auth.uid() and status = 'baghdad'
+     and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled);
+  if not found then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
+end $$;
+
+grant execute on function admin_list_shops(text), admin_list_orders(text), admin_set_shop_disabled(text,uuid,boolean),
+  admin_cancel_orders(text,bigint[],text), admin_delete_orders(text,bigint[]) to anon, authenticated;

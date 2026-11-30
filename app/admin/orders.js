@@ -1,49 +1,73 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { sb } from '@/lib/supabase';
+import { useMemo, useState } from 'react';
 import { STATUS, groupBatches, lineText } from '@/lib/status';
+import { TYPES } from '@/lib/lenses';
+import { Check, Search, Ban, Trash } from '../icons';
 import Line from '../line';
-import { Check } from '../icons';
-export default function AdminOrders({ adminKey, setE }) {
-  const [rows, setRows] = useState([]), [f, setF] = useState('new'), [copied, setCopied] = useState(false);
-  const load = useCallback(async () => {
-    const { data, error } = await sb.rpc('admin_list_orders', { p_key: adminKey });
-    error ? setE(error.message) : setRows(data || []);
-  }, [adminKey, setE]);
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
-  const set = async (ids, status) => {
-    const { error } = await sb.rpc('admin_set_order_status', { p_key: adminKey, p_ids: ids, p_status: status });
-    error ? setE(error.message) : load();
-  };
-  const all = groupBatches(rows);
+import Modal from './modal';
+const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+export default function AdminOrders({ rows, call, reload, f, setF }) {
+  const [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
+  const act = async (fn, args) => { if (await call(fn, args)) reload(); };
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase(), d = s.replace(/\D/g, '');
+    const from = range === 'day' ? startOfDay() : range === 'week' ? Date.now() - 7 * 864e5 : 0;
+    return rows.filter((o) => new Date(o.created_at).getTime() >= from && (!type || o.type === type) &&
+      (!s || o.shop_name.toLowerCase().includes(s) || (d && o.shop_whatsapp.includes(d))));
+  }, [rows, q, range, type]);
+  const all = groupBatches(filtered);
   const isNew = (g) => g.some((o) => o.status === 'new'), isBag = (g) => g.some((o) => o.status === 'baghdad' || o.status === 'confirmed');
   const shown = all.filter((g) => f === 'all' || (f === 'new' ? isNew(g) : isBag(g)));
-  const confirmed = rows.filter((o) => o.status === 'confirmed');
+  const confirmed = filtered.filter((o) => o.status === 'confirmed');
   const copy = async () => {
     const t = confirmed.map((o) => `${o.shop_name}: ${lineText(o)}`).join('\n');
     try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { prompt('انسخ القائمة', t); }
   };
+  const delIds = (ids, what) => confirm(`حذف ${what} نهائياً؟`) && act('admin_delete_orders', { p_ids: ids });
+
   return (<>
+    <div className="filters">
+      <label className="search"><Search /><input placeholder="بحث باسم المحل أو رقمه" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <select value={range} onChange={(e) => setRange(e.target.value)}><option value="all">كل التواريخ</option><option value="day">اليوم</option><option value="week">آخر 7 أيام</option></select>
+      <select value={type} onChange={(e) => setType(e.target.value)}><option value="">كل الأنواع</option>{TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
+    </div>
     <div className="chips">
       <button className={f === 'new' ? 'on' : ''} onClick={() => setF('new')}>بانتظار المراجعة ({all.filter(isNew).length})</button>
       <button className={f === 'bag' ? 'on' : ''} onClick={() => setF('bag')}>طلب بغداد ({all.filter(isBag).length})</button>
-      <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>الكل</button>
+      <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>الكل ({all.length})</button>
     </div>
     {f === 'bag' && <div className="card"><button className="sec" onClick={copy} disabled={!confirmed.length}>{copied ? 'تم النسخ' : `نسخ قائمة بغداد المثبّتة (${confirmed.length})`}</button></div>}
-    {!shown.length && <p className="m">لا توجد طلبات</p>}
+    {!shown.length && <div className="card"><p className="m">لا توجد طلبات{q || type || range !== 'all' ? ' بهذه الفلاتر' : ''}</p></div>}
     {shown.map((g) => (<div className="card" key={g[0].batch}>
       <div className="row" style={{ alignItems: 'center' }}>
         <div><b>{g[0].shop_name}</b> · <a dir="ltr" href={`https://wa.me/${g[0].shop_whatsapp}`} target="_blank" rel="noreferrer">{g[0].shop_whatsapp}</a>
           <div className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</div></div>
-        {g.some((o) => o.status === 'new') && <button className="sm" style={{ flex: '0 0 auto' }} onClick={() => set(g.filter((o) => o.status === 'new').map((o) => o.id), 'available')}><Check /> الكل متوفر</button>}
+        <div className="icons" style={{ flex: '0 0 auto' }}>
+          {isNew(g) && <button className="sm" onClick={() => act('admin_set_order_status', { p_ids: g.filter((o) => o.status === 'new').map((o) => o.id), p_status: 'available' })}><Check /> الكل متوفر</button>}
+          <button className="ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
       </div>
       <ul className="rows">{g.map((o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
         <Line o={o} />
         <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
-          {['new', 'available', 'baghdad'].includes(o.status) && <div className="acts">
-            <button className={'sm ' + (o.status === 'available' ? '' : 'sec')} onClick={() => set([o.id], 'available')}>متوفر</button>
-            <button className={'sm ' + (o.status === 'baghdad' ? 'bag' : 'sec')} onClick={() => set([o.id], 'baghdad')}>بغداد</button></div>}</div>
+          <div className="acts">
+            {['new', 'available', 'baghdad'].includes(o.status) && <>
+              <button className={'sm ' + (o.status === 'available' ? '' : 'sec')} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'available' })}>متوفر</button>
+              <button className={'sm ' + (o.status === 'baghdad' ? 'bag' : 'sec')} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad' })}>بغداد</button></>}
+            {o.status !== 'cancelled' && <button className="ib sm-ib" title="إلغاء مع ملاحظة" aria-label="إلغاء" onClick={() => setCancel(o)}><Ban /></button>}
+            <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button>
+          </div></div>
       </li>))}</ul>
     </div>))}
+    {cancel && <CancelModal o={cancel} onClose={() => setCancel(null)} onSave={async (note) => { if (await call('admin_cancel_orders', { p_ids: [cancel.id], p_note: note })) { setCancel(null); reload(); } }} />}
   </>);
+}
+function CancelModal({ o, onClose, onSave }) {
+  const [note, setNote] = useState('');
+  return (<Modal title="إلغاء العدسة" onClose={onClose}>
+    <div className="card" style={{ margin: 0 }}><Line o={o} /></div>
+    <label>ملاحظة تظهر لصاحب المحل (اختياري)</label>
+    <textarea rows="3" maxLength="200" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: العدسة غير مصنّعة بهذه الدرجة" />
+    <div className="mf"><button className="del" onClick={() => onSave(note)}>تأكيد الإلغاء</button><button className="sec" onClick={onClose}>رجوع</button></div>
+  </Modal>);
 }

@@ -107,3 +107,29 @@ button.ib svg{width:16px;height:16px}button.ib:hover{background:var(--p);color:#
 button.ib.danger{color:var(--r)}button.ib.danger:hover{background:var(--r);color:#fff;border-color:var(--r)}
 .item{color:var(--t)}.item .m,.item .m a{color:var(--m)}
 a{color:var(--p)}
+
+/* ===== لوحة الإدارة ===== */
+.adm-top{display:flex;align-items:center;justify-content:space-between}.adm-top h1{margin:.2em 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+button.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--c);color:var(--t);border:1px solid var(--b);border-radius:12px;padding:12px 14px;text-align:start;box-shadow:none}
+button.stat b{font-size:1.9rem;line-height:1;color:var(--p)}button.stat b.hot{color:#ea580c;animation:pulse 1.6s infinite}
+button.stat span{font-size:.82rem;color:var(--m)}button.stat:hover{border-color:var(--p);transform:translateY(-2px)}
+@keyframes pulse{50%{transform:scale(1.12)}}
+.tabs{display:flex;gap:6px;position:sticky;top:64px;z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--b)}
+.tabs button{flex:1;background:var(--c);color:var(--t);border:1px solid var(--b);box-shadow:none}.tabs button.on{background:var(--p);color:#fff;border-color:var(--p)}
+.badge{font-style:normal;background:#ea580c;color:#fff;border-radius:99px;padding:0 7px;font-size:.75rem;font-weight:700;min-width:20px;text-align:center}.badge.soft{background:rgba(127,127,127,.25);color:inherit}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.filters select{width:auto;flex:1;min-width:130px}
+label.search{flex:2;min-width:180px;display:flex;align-items:center;gap:6px;background:var(--c);border:1px solid var(--b);border-radius:8px;padding:0 10px;margin:0}
+label.search input{border:0;background:transparent;outline:0;padding:10px 0}label.search svg{color:var(--m);flex:0 0 auto}
+.errbar{background:#fef2f2;border:1px solid #fecaca;padding:8px 12px;border-radius:8px;cursor:pointer}
+.overlay{position:fixed;inset:0;background:rgba(10,20,30,.55);display:grid;place-items:center;z-index:20;padding:14px;animation:fade .2s both}
+@keyframes fade{from{opacity:0}}
+.modal{background:var(--c);border-radius:14px;padding:14px 16px;width:100%;max-width:460px;max-height:90vh;overflow:auto;animation:pop .25s both}
+.mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:1.1rem}
+.modal label{display:block;margin:10px 0 4px;font-size:.9rem}.mf{display:flex;gap:8px;margin-top:14px}.mf button{flex:1}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--b)}.kv span{color:var(--m)}
+.mscroll{max-height:42vh;overflow:auto}
+.item.off{opacity:.6}.adm{color:#9a3412;font-size:.82rem;margin-top:3px}
+button.sm-ib{width:26px;height:26px}button.sm-ib svg{width:14px;height:14px}
+.item .acts{align-items:center}
