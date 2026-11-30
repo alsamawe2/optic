@@ -8,15 +8,6 @@ create table if not exists shops(
   id uuid primary key references auth.users on delete cascade,
   name text not null, whatsapp text not null unique, created_at timestamptz default now());
 
-create table if not exists stock(
-  shop_id uuid references shops on delete cascade,
-  type text not null check (type in ('photo_glass','multi','photo_multi','blocks_blue','blocks_green','photo_blocks_blue','photo_blocks_green','bifocal','white_plastic')),
-  sph numeric(4,2) not null check (sph between -10 and 6 and mod(sph*100,25)=0),
-  cyl numeric(4,2) not null check (cyl between -4 and 0 and mod(cyl*100,25)=0),
-  add_pw numeric(4,2) not null default 0 check ((add_pw=0 and type<>'bifocal') or (type='bifocal' and add_pw between 1 and 3.5 and mod(add_pw*100,25)=0)),
-  qty int not null check (qty between 1 and 9999),
-  primary key(shop_id,type,sph,cyl,add_pw));
-
 create table if not exists orders(
   id bigserial primary key, shop_id uuid not null references shops on delete cascade,
   type text not null, sph numeric(4,2) not null, cyl numeric(4,2) not null,
@@ -24,11 +15,9 @@ create table if not exists orders(
   eye text check (eye in ('R','L')), note text check (length(note)<=200),
   status text not null default 'new', created_at timestamptz default now());
 
-alter table shops enable row level security; alter table stock enable row level security; alter table orders enable row level security;
+alter table shops enable row level security; alter table orders enable row level security;
 drop policy if exists "own shop" on shops;
 create policy "own shop" on shops for select to authenticated using (id = auth.uid());
-drop policy if exists "own stock" on stock;
-create policy "own stock" on stock for all to authenticated using (shop_id = auth.uid()) with check (shop_id = auth.uid());
 drop policy if exists "own orders read" on orders;
 create policy "own orders read" on orders for select to authenticated using (shop_id = auth.uid());
 drop policy if exists "own orders add" on orders;
@@ -86,6 +75,5 @@ grant execute on function admin_delete_shop(text,uuid), admin_update_shop(text,u
 -- صلاحيات الجداول للمستخدمين المسجلين (RLS يقيّد كل محل على بياناته)
 grant usage on schema public to anon, authenticated;
 grant select, insert on shops to authenticated;
-grant select, insert, update, delete on stock to authenticated;
 grant select, insert on orders to authenticated;
 grant usage, select on sequence orders_id_seq to authenticated;

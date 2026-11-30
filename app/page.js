@@ -6,7 +6,7 @@ import { normPhone } from '@/lib/lenses';
 export default function Login() {
   const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
-  useEffect(() => { sb.auth.getSession().then(({ data }) => data.session && r.replace('/stock/')); }, [r]);
+  useEffect(() => { sb.auth.getSession().then(({ data }) => data.session && r.replace('/orders/')); }, [r]);
   const hasShop = async () => { const { data, error } = await sb.from('shops').select('id').maybeSingle(); return { ok: !error && !!data, error }; };
   const signIn = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(f.whatsapp), password: f.password });
@@ -14,7 +14,7 @@ export default function Login() {
     const s = await hasShop();
     if (s.error) { await sb.auth.signOut(); return 'خطأ قاعدة البيانات: ' + s.error.message; }
     if (!s.ok) { await sb.auth.signOut(); return 'الحساب بدون محل. اضغط "حساب جديد" وأكمل التسجيل'; }
-    r.replace('/stock/');
+    r.replace('/orders/');
   };
   const signUp = async () => {
     const wa = normPhone(f.whatsapp);
@@ -26,12 +26,12 @@ export default function Login() {
       const l = await sb.auth.signInWithPassword({ email, password: f.password });
       if (l.error) return 'الرقم مسجل مسبقاً. اضغط "دخول"';
       data = l.data;
-      if ((await hasShop()).ok) return r.replace('/stock/');
+      if ((await hasShop()).ok) return r.replace('/orders/');
     } else if (error) return error.message;
     else if (!data.session) return 'Confirm email مفعّل بـ Supabase، أوقفه من Authentication → Sign In / Providers → Email';
     const { error: e2 } = await sb.from('shops').insert({ id: data.user.id, name: f.name.trim(), whatsapp: wa });
     if (e2) { await sb.auth.signOut(); return e2.code === '23505' ? 'الرقم مسجل مسبقاً' : e2.message; }
-    r.replace('/stock/');
+    r.replace('/orders/');
   };
   const go = async (ev) => {
     ev.preventDefault(); setE('');
@@ -39,7 +39,7 @@ export default function Login() {
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(x.message); } setBusy(false);
   };
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
-  return (<main style={{ maxWidth: 420 }}><h1>عدساتي</h1>
+  return (<main style={{ maxWidth: 420 }}>
     <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
       <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button></div>
     <form className="card" onSubmit={go}>
