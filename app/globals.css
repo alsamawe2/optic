@@ -56,3 +56,24 @@ header.top{background:#dbe5ee;color:#10224a;animation:none;border-bottom:3px sol
 header.top img{display:block;animation:pop .6s both}
 .hero{color:#10224a}.hero img.logo{border-radius:50%;box-shadow:0 10px 30px rgba(16,34,74,.25);animation:float 3.5s ease-in-out infinite;max-width:60vw;height:auto}
 @media(prefers-color-scheme:dark){header.top{color:#10224a}}
+
+/* ===== نموذج الطلب بالعرض ===== */
+main{max-width:1100px}
+.rx{overflow-x:auto;padding:8px}
+.rxt{width:100%;border-collapse:separate;border-spacing:6px 8px;min-width:340px}
+.rxt th{font-size:.85rem;color:var(--m);font-weight:600;text-align:center}
+.rxt td{vertical-align:middle}.rxt td:first-child{white-space:nowrap}
+.rxt select,.rxt input[type=number]{padding:8px 4px;text-align:center;text-align-last:center}
+.rxt .eyel{display:flex;align-items:center;gap:4px;font-weight:700;margin:0}.rxt .eyel input{width:auto}
+.rxt tr.eye-R td:first-child{border-inline-start:4px solid #2563eb;padding-inline-start:6px}
+.rxt tr.eye-L td:first-child{border-inline-start:4px solid #d97706;padding-inline-start:6px}
+.rxt tr.off{opacity:.45}
+.rxt{min-width:400px}
+.rxt select{appearance:none;-webkit-appearance:none;background-image:none;min-width:72px;padding:9px 2px;font-size:.95rem}
+.rxt input[type=number]{width:58px;min-width:0;padding:9px 2px}
+.rxt .eyel{font-size:.9rem}
+.rxt{min-width:0;border-spacing:4px 8px}
+.rxt select{min-width:58px;font-size:.85rem;padding:9px 0}
+.rxt input[type=number]{width:44px;padding:9px 0}
+.rxt .eyel{font-size:.85rem;gap:3px}.rxt .ic{width:16px;height:16px;margin:0}
+.rx{padding:6px 4px}
