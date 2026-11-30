@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Eye, Plus, Trash, Send, Check } from '../icons';
 import Nav from '../nav';
 import { sb, SUPPLIER } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
@@ -10,7 +11,7 @@ const EYES = [['R', 'اليمين (Right)'], ['L', 'اليسار (Left)']];
 const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;
 export default function Orders() {
   const shop = useShop(), [type, setType] = useState(TYPES[0].key), [eyes, setEyes] = useState({ R: eye0(), L: eye0() });
-  const [note, setNote] = useState(''), [cart, setCart] = useState([]), [hist, setHist] = useState([]), [err, setErr] = useState('');
+  const [note, setNote] = useState(''), [cart, setCart] = useState([]), [hist, setHist] = useState([]), [err, setErr] = useState(''), [ok, setOk] = useState(false);
   const load = () => sb.from('orders').select('id,type,sph,cyl,add_pw,qty,eye,created_at').order('id', { ascending: false }).limit(200).then(({ data }) => setHist(data || []));
   useEffect(() => { if (shop) load(); }, [shop]);
   const t = typeOf(type), setEye = (k, o) => setEyes({ ...eyes, [k]: { ...eyes[k], ...o } });
@@ -27,26 +28,26 @@ export default function Orders() {
       return `${i + 1}) ${ty.label} | ${o.eye === 'R' ? 'يمين R' : 'يسار L'} | SPH ${fmt(o.sph)} | CYL ${fmt(o.cyl)}${ty.hasAdd ? ` | ADD ${fmt(o.add)}` : ''} | العدد ${o.qty}${o.note ? ` | ${o.note}` : ''}`; });
     const text = `طلب عدسات من ${shop.name} (${shop.whatsapp})\n` + lines.join('\n');
     window.open(`https://wa.me/${SUPPLIER}?text=${encodeURIComponent(text)}`, '_blank');
-    setCart([]); setErr(''); load();
+    setCart([]); setErr(''); load(); setOk(true); setTimeout(() => setOk(false), 3000);
   };
   return (<main><h1>طلب عدسات</h1>
     <div className="card"><label>نوع العدسة</label><select value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select></div>
     <div className="eyes">{EYES.map(([k, label]) => { const e = eyes[k]; return (
-      <div key={k} className={'card' + (e.on ? '' : ' off')}>
-        <h3><label><input type="checkbox" style={{ width: 'auto' }} checked={e.on} onChange={(x) => setEye(k, { on: x.target.checked })} /> {label}</label></h3>
+      <div key={k} className={'card eye-' + k + (e.on ? '' : ' off')}>
+        <h3><label><Eye className={k === 'R' ? 'ic r' : 'ic l'} /> <input type="checkbox" style={{ width: 'auto' }} checked={e.on} onChange={(x) => setEye(k, { on: x.target.checked })} /> {label}</label></h3>
         <label>SPH</label><select disabled={!e.on} value={e.sph} onChange={(x) => setEye(k, { sph: +x.target.value })}>{SPH.map(num)}</select>
         <label>CYL</label><select disabled={!e.on} value={e.cyl} onChange={(x) => setEye(k, { cyl: +x.target.value })}>{CYL.map(num)}</select>
         {t.hasAdd && <><label>ADD</label><select disabled={!e.on} value={e.add} onChange={(x) => setEye(k, { add: +x.target.value })}>{ADD.map(num)}</select></>}
         <label>العدد</label><input type="number" min="1" disabled={!e.on} value={e.qty} onChange={(x) => setEye(k, { qty: Math.max(1, parseInt(x.target.value) || 1) })} />
       </div>); })}</div>
-    <div className="card"><input placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}>+ أضف للطلب</button>
+    <div className="card"><input placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
       {err && !cart.length && <p className="err">{err}</p>}</div>
     {cart.length > 0 && <div className="card"><h2>الطلب الحالي</h2><table className="l"><tbody>{cart.map((o, i) => <tr key={i}>
       <td>{typeOf(o.type).label}</td><td>{o.eye === 'R' ? 'يمين' : 'يسار'}</td><td dir="ltr">{fmt(o.sph)} / {fmt(o.cyl)}{typeOf(o.type).hasAdd && ` / ADD ${fmt(o.add)}`}</td><td>×{o.qty}</td>
-      <td><button className="del" onClick={() => setCart(cart.filter((_, j) => j !== i))}>حذف</button></td></tr>)}</tbody></table>
-      {err && <p className="err">{err}</p>}<br /><button onClick={send}>إرسال عبر واتساب</button></div>}
+      <td><button className="del" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></td></tr>)}</tbody></table>
+      {err && <p className="err">{err}</p>}<br /><button onClick={send}><Send /> إرسال عبر واتساب</button></div>}
     <h2>آخر الطلبات</h2><div className="card"><table className="l"><tbody>{hist.map((o) => <tr key={o.id}>
       <td>{typeOf(o.type)?.label}</td><td>{o.eye === 'R' ? 'يمين' : o.eye === 'L' ? 'يسار' : ''}</td><td dir="ltr">{fmt(+o.sph)} / {fmt(+o.cyl)}{+o.add_pw ? ` / ADD ${fmt(+o.add_pw)}` : ''}</td><td>×{o.qty}</td>
       <td className="m">{new Date(o.created_at).toLocaleDateString('ar-IQ')}</td></tr>)}</tbody></table>{!hist.length && <p className="m">لا توجد طلبات</p>}</div>
-    <Nav /></main>);
+    {ok && <div className="toast"><Check /> تم حفظ الطلب وفتح واتساب</div>}<Nav /></main>);
 }

@@ -24,3 +24,29 @@ header.top{display:flex;align-items:center;justify-content:center;gap:10px;backg
 .eyes{display:grid;grid-template-columns:1fr 1fr;gap:10px}.eyes .card{margin:0}.eyes h3{margin:0 0 6px}.eyes label{display:block;margin-top:6px}
 .eyes .off{opacity:.45}
 select{direction:ltr;text-align:left}
+
+/* ===== مؤثرات ورموز ===== */
+body{background:radial-gradient(1200px 500px at 50% -10%,rgba(15,118,110,.14),transparent 70%),var(--bg);background-attachment:fixed}
+header.top{background:linear-gradient(110deg,#0f766e,#0e9488 50%,#0f766e);background-size:200% 100%;animation:shine 8s linear infinite;box-shadow:0 4px 14px rgba(15,118,110,.35);position:sticky;top:0;z-index:6}
+@keyframes shine{to{background-position:-200% 0}}
+.blink{animation:blink 5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.float{animation:float 3.5s ease-in-out infinite;color:var(--p)}
+@keyframes float{50%{transform:translateY(-8px)}}
+.hero{text-align:center;margin:18px 0 6px;color:var(--p)}.hero p{margin:4px 0 0;font-weight:700}
+.card{animation:up .45s both;transition:transform .2s,box-shadow .2s}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.08)}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.eyes .card:nth-child(2){animation-delay:.08s}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .12s,filter .2s,box-shadow .2s}
+button:hover{filter:brightness(1.08);box-shadow:0 4px 12px rgba(15,118,110,.3)}button:active{transform:scale(.95)}
+button.del{padding:8px 10px}
+input:focus,select:focus{outline:2px solid var(--p);outline-offset:1px;border-color:transparent}
+.ic{vertical-align:middle;width:18px;height:18px;margin-inline-end:2px}.ic.r{color:#2563eb}.ic.l{color:#d97706}
+.eye-R{border-top:4px solid #2563eb}.eye-L{border-top:4px solid #d97706}
+.chips button{transition:all .2s}
+nav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.8rem;transition:color .2s,transform .15s}nav a:active{transform:scale(.92)}
+table.l tr{animation:slide .35s both}@keyframes slide{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+.toast{position:fixed;bottom:78px;inset-inline:16px;margin:auto;max-width:360px;background:#166534;color:#fff;padding:12px 16px;border-radius:12px;display:flex;align-items:center;gap:8px;justify-content:center;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:pop .4s both}
+@keyframes pop{from{opacity:0;transform:translateY(20px) scale(.9)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

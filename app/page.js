@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { sb, emailOf, configured } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
+import { Glasses, Store, Phone, Lock } from './icons';
 export default function Login() {
   const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
@@ -39,12 +40,12 @@ export default function Login() {
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(x.message); } setBusy(false);
   };
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
-  return (<main style={{ maxWidth: 420 }}>
+  return (<main style={{ maxWidth: 420 }}><div className="hero"><Glasses width={72} height={72} className="float" /><p>أهلاً بك في معرض أنس للبصريات</p></div>
     <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
       <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button></div>
     <form className="card" onSubmit={go}>
-      {mode === 'up' && <><label>اسم المحل</label><input value={f.name} onChange={set('name')} /></>}
-      <label>رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" />
-      <label>كلمة السر</label><input type="password" value={f.password} onChange={set('password')} />
+      {mode === 'up' && <><label><Store className="ic" /> اسم المحل</label><input value={f.name} onChange={set('name')} /></>}
+      <label><Phone className="ic" /> رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" />
+      <label><Lock className="ic" /> كلمة السر</label><input type="password" value={f.password} onChange={set('password')} />
       {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'in' ? 'دخول' : 'تسجيل'}</button></form></main>);
 }
