@@ -1,14 +1,17 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { sb, emailOf, configured, arErr } from '@/lib/supabase';
+import { sb, emailOf, configured, arErr, BASE } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
 import { Store, Phone, Lock } from './icons';
-import { BASE } from '@/lib/supabase';
 export default function Login() {
   const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
   useEffect(() => {
+    // داخل تطبيق أندرويد: إعادة تحميل صفحة مثل /orders/ ترجع ملف الصفحة الرئيسية، فنفتح ملف الصفحة الصحيح
+    const p = location.pathname;
+    if (p !== `${BASE}/` && p !== BASE && !p.endsWith('.html')) return location.replace(p.replace(/\/?$/, '/') + 'index.html' + location.search);
     if (new URLSearchParams(location.search).get('disabled')) setE('هذا الحساب معطّل. تواصل مع الإدارة');
     sb.auth.getSession().then(({ data }) => data.session && r.replace('/orders/'));
   }, [r]);
@@ -50,7 +53,7 @@ export default function Login() {
       try { sessionStorage.setItem('ak', f.password); } catch {}
       return r.replace('/admin/');
     }
-    setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(x.message); } setBusy(false);
+    setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(arErr(x, 'تعذّر الاتصال، تأكد من الإنترنت')); } setBusy(false);
   };
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
   return (<main style={{ maxWidth: 420 }}><div className="hero"><img src={`${BASE}/icons/logo.png`} alt="Anas Optics" width="200" height="200" className="logo" /><p>أهلاً بك في معرض أنس للبصريات</p></div>
@@ -61,5 +64,6 @@ export default function Login() {
       {mode === 'up' && <><label><Store className="ic" /> اسم المحل</label><input value={f.name} onChange={set('name')} /></>}
       {mode !== 'admin' && <><label><Phone className="ic" /> رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" /></>}
       <label><Lock className="ic" /> {mode === 'admin' ? 'مفتاح الأدمن' : 'كلمة السر'}</label><input type="password" value={f.password} onChange={set('password')} />
-      {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'up' ? 'تسجيل' : 'دخول'}</button></form></main>);
+      {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'up' ? 'تسجيل' : 'دخول'}</button></form>
+    <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link><Link href="/delete-account/">حذف الحساب</Link></p></main>);
 }

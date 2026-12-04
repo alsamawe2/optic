@@ -1,0 +1,12 @@
+{
+  "appId": "com.anasoptics.orders",
+  "appName": "معرض أنس للبصريات",
+  "webDir": "out",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": { "style": "LIGHT" }
+  }
+}

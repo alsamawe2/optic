@@ -1,13 +1,15 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Send, Check, List, Bell, BellOff, Out, Trash } from '../icons';
 import History from './history';
 import Line from '../line';
 import GlassesArt from '../lensart';
 import { beep } from '@/lib/beep';
-import { sb } from '@/lib/supabase';
+import { sb, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
+import { useBack } from '@/lib/back';
 import { TILES, RANGE, steps, fmt, typeOf, tileOfType, colorOfType, valid } from '@/lib/lenses';
 const SPH = steps(RANGE.sph), CYL = steps(RANGE.cyl), ADD = steps(RANGE.add);
 // سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
@@ -43,6 +45,13 @@ export default function Orders() {
   }, [nAsk, loaded, sound]);
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem('snd', v ? '1' : '0'); } catch {} if (v) beep(); };
   const out = async () => { await sb.auth.signOut(); router.replace('/'); };
+  const delAcc = async () => {   // حذف الحساب (شرط Google Play)
+    if (!confirm('راح ينحذف حساب المحل وكل طلباته نهائياً. متأكد؟')) return;
+    const { error } = await sb.rpc('shop_delete_account');
+    if (error) return setErr(arErr(error, 'تعذّر حذف الحساب، حاول مرة ثانية'));
+    try { localStorage.removeItem('cart-v1'); localStorage.removeItem(PEND); } catch {}
+    await sb.auth.signOut(); router.replace('/');
+  };
   const goMine = (f) => { setMf(f); setTab('mine'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
   const toast = (m) => { setFlash(m); setTimeout(() => setFlash(''), 2500); };
@@ -79,6 +88,8 @@ export default function Orders() {
     try { localStorage.removeItem(PEND); } catch {}
     setCart([]); setGnote(''); setErr(''); setView('home'); load(); toast('تم إرسال الطلب'); goMine('all');
   };
+  useBack(tab === 'new' && view !== 'home', () => go('home'));   // زر الرجوع: من شاشة النوع/القائمة إلى الأنواع
+  useBack(tab === 'mine', () => setTab('new'));
   const bar = cart.length > 0 && tab === 'new' && view !== 'sum';
 
   return (<main className={bar ? 'has-bar' : ''} style={{ maxWidth: 820 }}>
@@ -89,7 +100,7 @@ export default function Orders() {
       <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}><Plus /> طلب جديد{cart.length > 0 && <i className="badge soft">{total}</i>}</button>
       <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}><List /> طلباتي{nAsk > 0 && <i className="badge">{nAsk}</i>}</button>
     </div>
-    {flash && <div className="toast" style={{ bottom: 'auto', top: 70 }}><Bell /> {flash}</div>}
+    {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {!net && <p className="err errbar" onClick={load}>تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)</p>}
 
     {tab === 'mine' && <>
@@ -101,6 +112,7 @@ export default function Orders() {
       </div>
       {err && <p className="err errbar" onClick={() => setErr('')}>{err}</p>}
       <History hist={hist} f={mf} setF={setMf} reload={load} setErr={setErr} />
+      <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link><button className="linkbtn" onClick={delAcc}>حذف الحساب</button></p>
     </>}
 
     {tab === 'new' && view === 'home' && <>

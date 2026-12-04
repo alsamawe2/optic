@@ -1,0 +1,59 @@
+name: Android (AAB + APK)
+# يبني تطبيق أندرويد (Capacitor) من نفس كود الموقع: AAB للرفع على Google Play + APK للتجربة
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'lib/**', 'public/**', 'android/**', 'capacitor.config.json', 'package.json', 'package-lock.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}          # يزيد تلقائياً مع كل بناء (شرط Google Play)
+      VERSION_NAME: 1.0.${{ github.run_number }}
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - name: Build web for the app (no /optic base path) + copy into android
+        run: npm run build:app
+      - name: Decode upload keystore
+        if: env.HAS_KEY == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - name: Gradle build
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          tasks="bundleRelease assembleRelease"
+          [ "$HAS_KEY" = "true" ] || tasks="$tasks assembleDebug"   # بدون مفتاح: APK تجريبي (debug) للتثبيت
+          set -o pipefail
+          ./gradlew --no-daemon $tasks 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+      - name: Show Gradle errors
+        if: failure()
+        run: grep -E "What went wrong|error:|e: |ERROR|> " "$RUNNER_TEMP/gradle.log" | tail -30 | while IFS= read -r l; do echo "::error::$l"; done || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anas-optics-${{ env.VERSION_NAME }}
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/apk/**/*.apk

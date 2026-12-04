@@ -5,18 +5,23 @@
     "dev": "next dev",
     "build": "next build",
     "start": "npx --yes serve@14 out",
-    "lint": "next lint"
+    "lint": "next lint",
+    "build:app": "NEXT_PUBLIC_BASE_PATH= next build && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
     "@supabase/supabase-js": "^2.119.2",
     "next": "^14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.2",
     "eslint": "^8.57.1",
     "eslint-config-next": "^14.2.35"
   }

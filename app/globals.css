@@ -167,3 +167,17 @@ button.back{background:transparent;color:var(--p);border:1px solid var(--b);box-
 .grp-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}.grp-h b{flex:1;font-size:1.05rem}
 table.sumt{width:100%;border-collapse:collapse;text-align:center}.sumt th{font-size:.8rem;color:var(--m);padding:4px}.sumt td{padding:7px 4px;border-top:1px solid var(--b)}.sumt tbody tr:nth-child(even){background:rgba(127,127,127,.06)}
 .sendbtn{background:#16a34a}
+/* ===== إحساس تطبيق: الحواف الآمنة (شريط الحالة/أزرار النظام) + بدون وميض اللمس ===== */
+:root{--sat:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
+html{-webkit-tap-highlight-color:transparent}body{overscroll-behavior-y:none}
+button,.tile,.tabs,.chips{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+header.top{padding-top:calc(6px + var(--sat))}
+.tabs{top:calc(64px + var(--sat))}
+main{padding-bottom:calc(80px + var(--sab))}main.has-bar{padding-bottom:calc(96px + var(--sab))}
+.cartbar{padding-bottom:calc(10px + var(--sab))}
+.toast{bottom:calc(78px + var(--sab))}
+.overlay{padding-top:max(14px,var(--sat));padding-bottom:max(14px,var(--sab))}
+.native img{-webkit-user-drag:none}
+.foot{text-align:center;margin:18px 0 4px;font-size:.85em}.foot a{color:var(--m);margin:0 8px}
+.foot .linkbtn{background:none;color:var(--r);padding:0;margin:0 8px;font-size:inherit;box-shadow:none}
+.foot .linkbtn:hover{box-shadow:none;filter:none;text-decoration:underline}

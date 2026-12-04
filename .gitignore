@@ -8,3 +8,8 @@ out
 npm-debug.log*
 .DS_Store
 *.tsbuildinfo
+
+# مفاتيح توقيع أندرويد (تنحفظ بـ GitHub Secrets فقط)
+*.jks
+*.keystore
+keystore*.txt

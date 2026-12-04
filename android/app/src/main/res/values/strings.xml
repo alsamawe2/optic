@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">معرض أنس للبصريات</string>
+    <string name="title_activity_main">معرض أنس للبصريات</string>
+    <string name="package_name">com.anasoptics.orders</string>
+    <string name="custom_url_scheme">com.anasoptics.orders</string>
+</resources>

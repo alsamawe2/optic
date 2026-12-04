@@ -30,3 +30,18 @@ cp .env.example .env.local   # عبّئ مفاتيح Supabase
 npm install && npm run dev
 ```
 نطاق الدرجات وأنواع العدسات بـ `lib/lenses.js` (وقيود القاعدة بـ `supabase/schema.sql`، عدّل الاثنين معاً).
+
+## تطبيق أندرويد (Capacitor) و Google Play
+- نفس كود الموقع ينبني كتطبيق: `npm run build:app` (بدون مسار `/optic`) ثم `cap sync android`.
+- البناء يصير تلقائياً بـ GitHub Actions (`.github/workflows/android.yml`) مع كل تعديل، والناتج بـ Actions → آخر تشغيل → Artifacts:
+  - `app-release.aab` للرفع على Google Play.
+  - `app-release.apk` للتجربة على الموبايل.
+- التوقيع: مفتاح الرفع (upload key) محفوظ بـ GitHub Secrets فقط:
+  - `ANDROID_KEYSTORE_BASE64`
+  - `ANDROID_KEYSTORE_PASSWORD`
+- رقم النسخة = رقم تشغيل Actions، فيزيد تلقائياً مع كل رفع.
+- معرّف التطبيق: `com.anasoptics.orders` (ما يتغير بعد أول رفع على Play).
+- صفحات Play المطلوبة:
+  - سياسة الخصوصية: `https://alsamawe2.github.io/optic/privacy/`
+  - حذف الحساب: `https://alsamawe2.github.io/optic/delete-account/`
+- صور المتجر موجودة بمجلد `store/`.

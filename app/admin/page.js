@@ -6,6 +6,7 @@ import { groupBatches } from '@/lib/status';
 import AdminOrders from './orders';
 import AdminShops from './shops';
 import { List, Store, Out, Bell, BellOff } from '../icons';
+import { useBack } from '@/lib/back';
 
 const beep = () => { try {
   const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
@@ -53,6 +54,7 @@ export default function Admin() {
   }, [nNew, shops, sound]);
   useEffect(() => () => { document.title = 'معرض أنس للبصريات'; }, []);
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem('snd', v ? '1' : '0'); } catch {} if (v) beep(); };
+  useBack(tab === 'shops', () => setTab('orders'));
   const go = (t, f) => { setTab(t); if (f) setOf(f); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (<main style={{ maxWidth: 1000 }}>
@@ -70,7 +72,7 @@ export default function Admin() {
         <button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}><List /> الطلبات{nNew > 0 && <i className="badge">{nNew}</i>}</button>
         <button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}><Store /> المحلات<i className="badge soft">{shops.length}</i></button>
       </div></>}
-    {flash && <div className="toast" style={{ bottom: 'auto', top: 70 }}><Bell /> {flash}</div>}
+    {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
     {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={reload} f={of} setF={setOf} />}
     {shops && tab === 'shops' && <AdminShops shops={shops} rows={rows} call={call} reload={reload} adminKey={key} setE={setE} />}

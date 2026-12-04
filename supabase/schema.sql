@@ -161,5 +161,15 @@ alter table orders add constraint orders_note_check check (length(note) <= 400);
 -- جدول المخزون القديم (أُلغي من التطبيق)
 drop table if exists stock;
 
+-- حذف الحساب من صاحب المحل نفسه (شرط Google Play): يحذف المستخدم ومحله وطلباته
+create or replace function shop_delete_account() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'سجّل دخول أولاً'; end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke all on function shop_delete_account() from public, anon;
+grant execute on function shop_delete_account() to authenticated;
+
 -- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
 notify pgrst, 'reload schema';
