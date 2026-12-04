@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { STATUS, groupBatches } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
-import { sb } from '@/lib/supabase';
+import { sb, arErr } from '@/lib/supabase';
 import { Check, X, Chev } from '../icons';
 import Line from '../line';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -11,7 +11,7 @@ export default function History({ hist, f, setF, reload, setErr }) {
   const [open, setOpen] = useState({}), [range, setRange] = useState('all'), [type, setType] = useState('');
   const answer = async (id, yes) => {
     const { error } = await sb.rpc('shop_answer_order', { p_id: id, p_confirm: yes });
-    error ? setErr(error.message) : reload();
+    error ? setErr(arErr(error, 'تعذّر حفظ قرارك، حاول مرة ثانية')) : reload();
   };
   const from = range === 'day' ? startOfDay() : range === 'week' ? Date.now() - 7 * 864e5 : 0;
   const all = groupBatches(hist.filter((o) => new Date(o.created_at).getTime() >= from && (!type || o.type === type)));

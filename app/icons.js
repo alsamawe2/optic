@@ -1,6 +1,4 @@
 const P = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
-export const Glasses = (p) => (<svg {...P} viewBox="0 0 64 64" strokeWidth="5" {...p}><circle cx="16" cy="36" r="11" /><circle cx="48" cy="36" r="11" /><path d="M27 34q5-5 10 0M5 33L2 22M59 33l3-11" /></svg>);
-export const Eye = (p) => (<svg {...P} {...p}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>);
 export const Plus = (p) => (<svg {...P} {...p}><path d="M12 5v14M5 12h14" /></svg>);
 export const Trash = (p) => (<svg {...P} {...p}><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5" /></svg>);
 export const Send = (p) => (<svg {...P} {...p}><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" /></svg>);
@@ -11,7 +9,6 @@ export const Phone = (p) => (<svg {...P} {...p}><path d="M22 16.9v3a2 2 0 01-2.2
 export const Lock = (p) => (<svg {...P} {...p}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" /></svg>);
 export const Store = (p) => (<svg {...P} {...p}><path d="M3 9l2-5h14l2 5M3 9v11h18V9M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M9 20v-6h6v6" /></svg>);
 export const Edit = (p) => (<svg {...P} {...p}><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" /></svg>);
-export const Key = (p) => (<svg {...P} {...p}><circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L21 2M16 7l3 3M14 9l2 2" /></svg>);
 export const Bell = (p) => (<svg {...P} {...p}><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 003.4 0" /></svg>);
 export const BellOff = (p) => (<svg {...P} {...p}><path d="M13.7 21a1.9 1.9 0 01-3.4 0M18.6 13A17 17 0 0118 8a6 6 0 00-9.3-5M6.3 6.3A6 6 0 006 8c0 7-3 9-3 9h14M1 1l22 22" /></svg>);
 export const Search = (p) => (<svg {...P} {...p}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>);

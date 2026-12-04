@@ -3,7 +3,7 @@ import Reg from './reg';
 import Header from './header';
 const B = process.env.NEXT_PUBLIC_BASE_PATH || '';
 export const metadata = { title: 'معرض أنس للبصريات', applicationName: 'معرض أنس للبصريات' };
-export const viewport = { themeColor: '#dbe5ee', width: 'device-width', initialScale: 1 };
+export const viewport = { themeColor: '#0f766e', width: 'device-width', initialScale: 1 };
 export default function Root({ children }) {
   return (<html lang="ar" dir="rtl"><head>
     <link rel="manifest" href={`${B}/manifest.webmanifest`} />

@@ -52,7 +52,7 @@ create policy "self register" on shops for insert to authenticated
 -- حذف وتعديل محل (أدمن)
 create or replace function admin_delete_shop(p_key text, p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); delete from auth.users where id = p_id; end $$;   -- يحذف المحل ومخزونه وطلباته تلقائياً
+begin perform _chk(p_key); delete from auth.users where id = p_id; end $$;   -- يحذف المحل وطلباته تلقائياً
 
 create or replace function admin_update_shop(p_key text, p_id uuid, p_name text, p_whatsapp text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -87,25 +87,26 @@ begin
   if p_status not in ('available','baghdad') then raise exception 'حالة غير صحيحة'; end if;
   update orders set status = p_status, updated_at = now() where id = any(p_ids) and status in ('new','available','baghdad');
 end $$;
-
-create or replace function shop_answer_order(p_id bigint, p_confirm boolean) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  update orders set status = case when p_confirm then 'confirmed' else 'cancelled' end, updated_at = now()
-   where id = p_id and shop_id = auth.uid() and status = 'baghdad';
-  if not found then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
-end $$;
 grant execute on function admin_set_order_status(text,bigint[],text) to anon, authenticated;
-grant execute on function shop_answer_order(bigint,boolean) to authenticated;
 
 -- ===== لوحة الإدارة: تعطيل محل، إلغاء/حذف طلب، تفاصيل أكثر ===== --
 alter table shops add column if not exists disabled boolean not null default false;
 alter table orders add column if not exists admin_note text;
 
--- المحل المعطّل ما يقدر يرسل طلب
+-- فحص الدرجات والنوع عند الإدخال فقط (نفس lib/lenses.js). ما يأثر على الطلبات القديمة أو تعديلات الأدمن
+create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric) returns boolean
+language sql immutable as $$
+  select p_type in ('photo_glass','multi','photo_multi','blocks_blue','blocks_green','photo_blocks_blue','photo_blocks_green','bifocal','white_plastic')
+     and p_sph between -10 and 6 and mod(p_sph * 4, 1) = 0
+     and p_cyl between -4 and 0 and mod(p_cyl * 4, 1) = 0
+     and case when p_type = 'bifocal' then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
+$$;
+
+-- المحل المعطّل ما يقدر يرسل طلب، والطلب لازم يكون بدرجات صحيحة
 drop policy if exists "own orders add" on orders;
 create policy "own orders add" on orders for insert to authenticated
-  with check (shop_id = auth.uid() and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled));
+  with check (shop_id = auth.uid() and status = 'new' and admin_note is null and _rx_ok(type, sph, cyl, add_pw)
+              and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled));
 
 drop function if exists admin_list_shops(text);
 create function admin_list_shops(p_key text)
@@ -151,6 +152,14 @@ end $$;
 
 grant execute on function admin_list_shops(text), admin_list_orders(text), admin_set_shop_disabled(text,uuid,boolean),
   admin_cancel_orders(text,bigint[],text), admin_delete_orders(text,bigint[]) to anon, authenticated;
+grant execute on function shop_answer_order(bigint,boolean) to authenticated;
+
+-- ملاحظة الطلب الكامل + ملاحظة السطر تنحفظ بنفس الخانة، فالحد 400 بدل 200
+alter table orders drop constraint if exists orders_note_check;
+alter table orders add constraint orders_note_check check (length(note) <= 400);
+
+-- جدول المخزون القديم (أُلغي من التطبيق)
+drop table if exists stock;
 
 -- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
 notify pgrst, 'reload schema';

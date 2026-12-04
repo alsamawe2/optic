@@ -8,8 +8,12 @@ import GlassesArt from '../lensart';
 import { beep } from '@/lib/beep';
 import { sb } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
-import { TYPES, TILES, RANGE, steps, fmt, typeOf, tileOfType, colorOfType } from '@/lib/lenses';
+import { TILES, RANGE, steps, fmt, typeOf, tileOfType, colorOfType, valid } from '@/lib/lenses';
 const SPH = steps(RANGE.sph), CYL = steps(RANGE.cyl), ADD = steps(RANGE.add);
+// سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
+const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
+  && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
+const PEND = 'pend-v1';   // دفعة قيد الإرسال: تمنع تكرار الطلب إذا انقطع الرد بعد نجاح الحفظ
 const eye0 = () => ({ on: true, sph: 0, cyl: 0, add: ADD[0], qty: 1 });
 const EYES = [['R', 'يمين'], ['L', 'يسار']];
 const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;
@@ -22,11 +26,12 @@ export default function Orders() {
   const [eyes, setEyes] = useState({ R: eye0(), L: eye0() }), [note, setNote] = useState(''), [gnote, setGnote] = useState('');
   const [cart, setCart] = useState([]), [hist, setHist] = useState([]), [loaded, setLoaded] = useState(false), [err, setErr] = useState('');
   const [mf, setMf] = useState('all'), [sound, setSound] = useState(true), [flash, setFlash] = useState(''), [busy, setBusy] = useState(false), prevAsk = useRef(null);
+  const [net, setNet] = useState(true);
 
   const load = () => sb.from('orders').select('id,batch,type,sph,cyl,add_pw,qty,eye,note,status,admin_note,created_at').order('id', { ascending: false }).limit(300)
-    .then(({ data }) => { setHist(data || []); setLoaded(true); });
+    .then(({ data, error }) => { setNet(!error); if (error) return; setHist(data || []); setLoaded(true); });
   useEffect(() => { if (!shop) return; load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [shop]);
-  useEffect(() => { try { setSound(localStorage.getItem('snd') !== '0'); const c = JSON.parse(localStorage.getItem('cart-v1') || '[]'); if (Array.isArray(c)) setCart(c.filter((o) => typeOf(o.type))); } catch {} }, []);
+  useEffect(() => { try { setSound(localStorage.getItem('snd') !== '0'); const c = JSON.parse(localStorage.getItem('cart-v1') || '[]'); if (Array.isArray(c)) setCart(c.filter(okLine)); } catch {} }, []);
   useEffect(() => { try { localStorage.setItem('cart-v1', JSON.stringify(cart)); } catch {} }, [cart]);
 
   const cnt = (st) => hist.filter((o) => o.status === st).length, nAsk = cnt('baghdad');
@@ -56,13 +61,22 @@ export default function Orders() {
     `  ${o.eye === 'R' ? 'يمين' : 'يسار'} | SPH ${fmt(o.sph)} | CYL ${fmt(o.cyl)}${o.add ? ` | ADD ${fmt(o.add)}` : ''} | ×${o.qty}`).join('\n')).join('\n') + `\n\nالمجموع: ${total} عدسة${gnote ? `\nملاحظة: ${gnote}` : ''}`;
   const copy = async () => { try { await navigator.clipboard.writeText(listText()); toast('تم نسخ القائمة'); } catch { prompt('انسخ القائمة', listText()); } };
   const send = async () => {
-    if (!cart.length || busy) return; setBusy(true);
-    const batch = uuid();
+    if (!cart.length || busy || !shop) return;
+    if (!cart.every(okLine)) return setErr('في سطر غير صحيح بالقائمة، احذفه وأضفه من جديد');
+    setBusy(true);
+    const sig = JSON.stringify([cart, gnote.trim()]);
+    let p = null; try { p = JSON.parse(localStorage.getItem(PEND) || 'null'); } catch {}
+    const retry = p?.sig === sig, batch = retry ? p.batch : uuid();   // نفس القائمة بعد فشل سابق = نفس الدفعة
+    try { localStorage.setItem(PEND, JSON.stringify({ sig, batch })); } catch {}
     const rows = cart.map((o, i) => ({ batch, shop_id: shop.id, type: o.type, sph: o.sph, cyl: o.cyl, add_pw: o.add, qty: o.qty, eye: o.eye,
-      note: ((i === 0 && gnote.trim() ? `ملاحظة الطلب: ${gnote.trim()}` : '') + (i === 0 && gnote.trim() && o.note ? ' | ' : '') + (o.note || '')).slice(0, 200) || null }));
-    const { error } = await sb.from('orders').insert(rows);
+      note: ((i === 0 && gnote.trim() ? `ملاحظة الطلب: ${gnote.trim()}` : '') + (i === 0 && gnote.trim() && o.note ? ' | ' : '') + (o.note || '')).slice(0, 400) || null }));
+    let error = null;
+    const ex = retry ? await sb.from('orders').select('id').eq('batch', batch).limit(1) : { data: [] };
+    if (ex.error) error = ex.error;
+    else if (!ex.data?.length) ({ error } = await sb.from('orders').insert(rows));   // إذا انحفظت سابقاً لا تُدخل مرة ثانية
     setBusy(false);
-    if (error) return setErr(error.message);
+    if (error) return setErr(navigator.onLine === false ? 'ماكو إنترنت. القائمة محفوظة، أرسلها لما يرجع الاتصال' : 'تعذّر إرسال الطلب، حاول مرة ثانية');
+    try { localStorage.removeItem(PEND); } catch {}
     setCart([]); setGnote(''); setErr(''); setView('home'); load(); toast('تم إرسال الطلب'); goMine('all');
   };
   const bar = cart.length > 0 && tab === 'new' && view !== 'sum';
@@ -76,6 +90,7 @@ export default function Orders() {
       <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}><List /> طلباتي{nAsk > 0 && <i className="badge">{nAsk}</i>}</button>
     </div>
     {flash && <div className="toast" style={{ bottom: 'auto', top: 70 }}><Bell /> {flash}</div>}
+    {!net && <p className="err errbar" onClick={load}>تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)</p>}
 
     {tab === 'mine' && <>
       <div className="stats">
@@ -111,9 +126,9 @@ export default function Orders() {
             <td><select disabled={!e.on} value={e.sph} onChange={(x) => setEye(k, { sph: +x.target.value })}>{SPH.map(num)}</select></td>
             <td><select disabled={!e.on} value={e.cyl} onChange={(x) => setEye(k, { cyl: +x.target.value })}>{CYL.map(num)}</select></td>
             {t.hasAdd && <td><select disabled={!e.on} value={e.add} onChange={(x) => setEye(k, { add: +x.target.value })}>{ADD.map(num)}</select></td>}
-            <td><input type="number" min="1" disabled={!e.on} value={e.qty} onChange={(x) => setEye(k, { qty: Math.max(1, parseInt(x.target.value) || 1) })} /></td>
+            <td><input type="number" min="1" max="999" disabled={!e.on} value={e.qty} onChange={(x) => setEye(k, { qty: Math.min(999, Math.max(1, parseInt(x.target.value) || 1)) })} /></td>
           </tr>); })}</tbody></table></div>
-      <div className="card"><input placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
+      <div className="card"><input maxLength="120" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
         {err && <p className="err">{err}</p>}</div>
       {cart.some((o) => tileOfType(o.type).key === cur) && <div className="card"><b>أضفت من {tile.label}</b><ul className="rows">
         {cart.map((o, i) => tileOfType(o.type).key === cur && <li key={i} className="item s-new"><Line o={{ ...o, add_pw: o.add }} />
@@ -136,7 +151,7 @@ export default function Orders() {
       {cart.length > 0 && <div className="card"><label>ملاحظة على الطلب كله</label><input maxLength="120" placeholder="مثال: مستعجل" value={gnote} onChange={(e) => setGnote(e.target.value)} />
         {err && <p className="err">{err}</p>}
         <div className="mf"><button className="sendbtn" onClick={send} disabled={busy}><Send /> إرسال الطلب</button><button className="sec" onClick={copy}>نسخ القائمة</button></div>
-        <p className="m" style={{ margin: '8px 0 0' }}>بعد الإرسال تصل القائمة للإدارة وتتابع حالتها من "طلباتي".</p></div>}
+        <p className="m" style={{ margin: '8px 0 0' }}>بعد الإرسال تصل القائمة للإدارة وتتابع حالتها من «طلباتي».</p></div>}
     </>}
 
     {bar && <div className="cartbar"><div><b>{total} عدسة</b><span className="m"> · {cart.length} سطر · {groups.length} أنواع</span></div><button onClick={() => go('sum')}>عرض القائمة ←</button></div>}

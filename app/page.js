@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { sb, emailOf, configured } from '@/lib/supabase';
+import { sb, emailOf, configured, arErr } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
 import { Store, Phone, Lock } from './icons';
 import { BASE } from '@/lib/supabase';
@@ -17,7 +17,7 @@ export default function Login() {
     const { error } = await sb.auth.signInWithPassword({ email: emailOf(f.whatsapp), password: f.password });
     if (error) return /confirm/i.test(error.message) ? 'الحساب غير مؤكد: أوقف Confirm email بـ Supabase' : 'الرقم أو كلمة السر غلط';
     const s = await hasShop();
-    if (s.error) { await sb.auth.signOut(); return 'خطأ قاعدة البيانات: ' + s.error.message; }
+    if (s.error) { await sb.auth.signOut(); return arErr(s.error, 'تعذّر الاتصال بقاعدة البيانات، حاول مرة ثانية'); }
     if (s.disabled) { await sb.auth.signOut(); return 'هذا الحساب معطّل. تواصل مع الإدارة'; }
     if (!s.ok) { await sb.auth.signOut(); return 'الحساب بدون محل. اضغط "حساب جديد" وأكمل التسجيل'; }
     r.replace('/orders/');
@@ -33,10 +33,10 @@ export default function Login() {
       if (l.error) return 'الرقم مسجل مسبقاً. اضغط "دخول"';
       data = l.data;
       if ((await hasShop()).ok) return r.replace('/orders/');
-    } else if (error) return error.message;
+    } else if (error) return arErr(error, 'تعذّر إنشاء الحساب، تأكد من الإنترنت وحاول مرة ثانية');
     else if (!data.session) return 'Confirm email مفعّل بـ Supabase، أوقفه من Authentication → Sign In / Providers → Email';
     const { error: e2 } = await sb.from('shops').insert({ id: data.user.id, name: f.name.trim(), whatsapp: wa });
-    if (e2) { await sb.auth.signOut(); return e2.code === '23505' ? 'الرقم مسجل مسبقاً' : e2.message; }
+    if (e2) { await sb.auth.signOut(); return e2.code === '23505' ? 'الرقم مسجل مسبقاً' : arErr(e2, 'تعذّر حفظ بيانات المحل، حاول مرة ثانية'); }
     r.replace('/orders/');
   };
   const go = async (ev) => {
