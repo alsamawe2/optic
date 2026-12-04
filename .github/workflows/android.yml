@@ -49,7 +49,8 @@ jobs:
           ./gradlew --no-daemon $tasks 2>&1 | tee "$RUNNER_TEMP/gradle.log"
       - name: Show Gradle errors
         if: failure()
-        run: grep -E "What went wrong|error:|e: |ERROR|> " "$RUNNER_TEMP/gradle.log" | tail -30 | while IFS= read -r l; do echo "::error::$l"; done || true
+        run: |
+          grep -E "What went wrong|error:|e: |ERROR|> " "$RUNNER_TEMP/gradle.log" | tail -30 | while IFS= read -r l; do echo "::error::$l"; done || true
       - uses: actions/upload-artifact@v4
         with:
           name: anas-optics-${{ env.VERSION_NAME }}
