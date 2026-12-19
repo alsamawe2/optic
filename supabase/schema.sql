@@ -328,6 +328,13 @@ language sql security definer set search_path = public as $$ delete from push_to
 grant execute on function save_push_token(text,text) to authenticated;
 grant execute on function admin_save_push_token(text,text,text), drop_push_token(text) to anon, authenticated;
 
+-- دالة push (Edge Function) تدخل بدور service_role: تحتاج صلاحيات صريحة على الجدولين (حجز الإشعار + قراءة وحذف التوكنات)
+do $$ begin
+  grant usage on schema public to service_role;
+  grant select, update on notices to service_role;
+  grant select, delete on push_tokens to service_role;
+exception when undefined_object then null; end $$;
+
 -- كل إشعار جديد يروح لدالة push (Supabase Edge Function) اللي ترسله لـ Firebase
 do $$ begin create extension if not exists pg_net with schema extensions;
 exception when others then raise notice 'pg_net غير متوفر: إشعارات الموبايل متوقفة (الإشعارات داخل التطبيق تشتغل)'; end $$;

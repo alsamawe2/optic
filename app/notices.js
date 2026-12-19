@@ -1,7 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mega, Trash, Send, BellX } from './icons';
 import { beep } from '@/lib/beep';
+import { pushStatus } from '@/lib/push';
 // قائمة الإشعارات (للمحل وللمدير). غير المقروء مميز، والتبليغ العام عليه شارة
 export function NoticeList({ items, seen, onDelete }) {
   if (!items.length) return <div className="card"><p className="m">لا توجد إشعارات بعد</p></div>;
@@ -23,9 +24,23 @@ export function Broadcast({ onSend }) {
     <button disabled={busy || !t.trim()}><Send /> إرسال للكل</button></form>);
 }
 // تشغيل/إلغاء الإشعارات (داخل قائمة الإشعارات). الملغاة: شخط أحمر على الجرس
-export function NoticeToggle({ on, onToggle }) {   // تجربة الصوت تفعّل الصوت بالمتصفح أيضاً
+const PS = {
+  nobuild: ['bad', 'هذه النسخة بُنيت بدون Firebase'],
+  wait: ['m', 'جاري تسجيل الجهاز للإشعارات…'],
+  ok: ['good', 'الجهاز مسجّل لإشعارات الموبايل ✓'],
+  denied: ['bad', 'إذن الإشعارات مرفوض: إعدادات الهاتف ← التطبيقات ← الإشعارات ← سماح'],
+  error: ['bad', 'تعذّر التسجيل'],
+  timeout: ['bad', 'Firebase ما رجّع توكن، تأكد من الإنترنت وأعد المحاولة'],
+  savefail: ['bad', 'فشل حفظ الجهاز'],
+};
+export function NoticeToggle({ on, onToggle, onRetry }) {   // تجربة الصوت تفعّل الصوت بالمتصفح أيضاً
+  const [ps, setPs] = useState(null);
+  useEffect(() => { const f = () => setPs({ ...pushStatus() }); f(); window.addEventListener('push-status', f); return () => window.removeEventListener('push-status', f); }, []);
+  const st = on && ps && PS[ps.s];
   return (<div className={'card ntog' + (on ? '' : ' off')}><span className="ntog-ic"><BellX off={!on} /></span>
-    <span className="grow"><b>{on ? 'الإشعارات شغّالة' : 'الإشعارات ملغاة'}</b><span className="m">{on ? 'صوت + إشعار موبايل' : 'بدون صوت وإشعار موبايل'}</span></span>
+    <span className="grow"><b>{on ? 'الإشعارات شغّالة' : 'الإشعارات ملغاة'}</b><span className="m">{on ? 'صوت + إشعار موبايل' : 'بدون صوت وإشعار موبايل'}</span>
+      {st && <span className={'ps ' + st[0]}>{st[1]}{ps.msg ? `: ${ps.msg}` : ''}</span>}</span>
     <span className="ntog-b">{on && <button className="sec" onClick={beep}>تجربة الصوت</button>}
+      {st && st[0] === 'bad' && ps.s !== 'nobuild' && onRetry && <button className="sec" onClick={onRetry}>إعادة التسجيل</button>}
       <button className={on ? 'sec' : ''} onClick={onToggle}>{on ? 'إلغاء الإشعارات' : 'تشغيل الإشعارات'}</button></span></div>);
 }

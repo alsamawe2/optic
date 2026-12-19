@@ -125,7 +125,7 @@ export default function Admin() {
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
     {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={sync} f={of} setF={setOf} onAll={loadAll} />}
     {shops && tab === 'notices' && <>
-      <NoticeToggle on={sound} onToggle={toggleSound} />
+      <NoticeToggle on={sound} onToggle={toggleSound} onRetry={() => registerPush(savePush(key))} />
       {notices === null ? <div className="card"><p className="m">الإشعارات تحتاج تشغيل ملف supabase/schema.sql الجديد بـ SQL Editor.</p></div> : <>
         <Broadcast onSend={sendAll} />
         <NoticeList items={notices} seen={seen} onDelete={delNotice} /></>}</>}

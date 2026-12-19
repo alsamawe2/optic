@@ -159,7 +159,7 @@ export default function Orders() {
       <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link><button className="linkbtn" onClick={delAcc}>حذف الحساب</button></p>
     </>}
 
-    {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><NoticeToggle on={sound} onToggle={toggleSound} /><NoticeList items={notices} seen={seen} /></>)}
+    {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><NoticeToggle on={sound} onToggle={toggleSound} onRetry={() => registerPush(savePush)} /><NoticeList items={notices} seen={seen} /></>)}
 
     {tab === 'new' && view === 'home' && <>
       <p className="m" style={{ margin: '0 0 6px' }}>اختر نوع العدسة اللي تريده</p>
