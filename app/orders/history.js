@@ -4,7 +4,7 @@ import { STATUS, groupBatches, shortOf } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
 import { sb, arErr } from '@/lib/supabase';
 import { Check, X, Chev } from '../icons';
-import Line from '../line';
+import Line, { TypeGroups } from '../line';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const CHIPS = [['all', 'الكل'], ['new', 'قيد المراجعة'], ['baghdad', 'بانتظار قرارك'], ['available', 'متوفر']];
 export default function History({ hist, f, setF, reload, setErr }) {
@@ -34,14 +34,14 @@ export default function History({ hist, f, setF, reload, setErr }) {
         </button>
         {isOpen && <div className="acc-b">
           {ask && <p className="note-bag">بعض العدسات ناقصة وتنطلب من بغداد. اضغط <b>تثبيت</b> حتى نطلب النقص من بغداد، أو <b>إلغاء</b>. إذا جزء منها متوفر، الإلغاء يشيل النقص فقط والمتوفر يبقى.</p>}
-          <ul className="rows">{g.map((o) => (
+          <TypeGroups rows={g}>{(o) => (
             <li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />
               <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
                 {o.status === 'baghdad' && (shortOf(o) < o.qty
                   ? <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت النقص ({shortOf(o)})</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء النقص</button></div>
                   : <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء</button></div>)}</div>
-            </li>))}</ul>
+            </li>)}</TypeGroups>
         </div>}
       </div>); })}
   </>);

@@ -73,11 +73,6 @@ ul.rows{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .ln{min-width:0}.ln-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .eyeb{font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:99px;color:#fff}.eyeb.r{background:#2563eb}.eyeb.l{background:#d97706}
 .qty{background:var(--p);color:#fff;font-size:.75rem;font-weight:700;padding:1px 8px;border-radius:99px}
-.vals{display:grid;grid-template-columns:repeat(2,auto);gap:5px;margin-top:5px;width:fit-content;margin-left:auto}   /* من اليسار لليمين: SPH CYL / AX ADD */
-@media (min-width:560px){.vals{grid-template-columns:repeat(4,auto)}}
-.vals span{display:flex;flex-direction:column;align-items:center;line-height:1.25;white-space:nowrap;min-width:52px}
-.vals i{font-style:normal;font-size:.66rem;font-weight:700;color:var(--m);letter-spacing:.3px}
-.vals span{background:var(--c);border:1px solid var(--b);border-radius:6px;padding:1px 7px;font-size:.8rem;font-variant-numeric:tabular-nums}
 button.sm{padding:4px 10px;font-size:.78rem;border-radius:6px;gap:4px}button.sm svg{width:14px;height:14px}
 .acts{margin-top:0}
 .item.shop{padding:8px 10px}.grow{flex:1;min-width:0}
@@ -160,8 +155,6 @@ button.back{background:transparent;color:var(--p);border:1px solid var(--b);box-
 .seg.big{display:flex;width:100%}.seg.big button{flex:1;padding:10px;font-size:1rem}
 .seg button.on.blue{background:#2563eb;color:#fff}.seg button.on.green{background:#16a34a;color:#fff}
 .sumh{display:flex;align-items:center;justify-content:space-between}.tot{text-align:center;background:var(--p);color:#fff;border-radius:12px;padding:6px 16px}.tot b{display:block;font-size:1.7rem;line-height:1}.tot span{font-size:.8rem}
-.grp-h{display:flex;align-items:center;gap:10px;margin-bottom:6px}.grp-h b{flex:1;font-size:1.05rem}
-table.sumt{width:100%;border-collapse:collapse;text-align:center}.sumt th{font-size:.8rem;color:var(--m);padding:4px}.sumt td{padding:7px 4px;border-top:1px solid var(--b)}.sumt tbody tr:nth-child(even){background:rgba(127,127,127,.06)}
 .sendbtn{background:#16a34a}
 /* ===== إحساس تطبيق: الحواف الآمنة (شريط الحالة/أزرار النظام) + بدون وميض اللمس ===== */
 :root{--sat:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
@@ -195,3 +188,23 @@ main{padding-bottom:calc(80px + var(--sab))}main.has-bar{padding-bottom:calc(96p
 /* التبويبات الثلاثة تنضغط بالشاشات الضيقة بدل ما تطلع برا الشاشة */
 .tabs button{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:6px;gap:5px;justify-content:center}
 @media (max-width:420px){.tabs button{font-size:.88rem}.tabs button svg{display:none}}
+/* سطر العدسة المختصر: الدرجات بينها / والعدد مقابلها، وعنوان لكل نوع */
+.ln{flex:1}
+.rxl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+.rxv{font-weight:700;font-size:1rem;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.2px}
+.qn{font-size:.85rem;font-weight:700;color:var(--p);white-space:nowrap}
+.tg+.tg{margin-top:12px}
+.tyh{font-weight:800;font-size:.98rem;margin:2px 0 6px;padding-inline-start:8px;border-inline-start:4px solid var(--ac,var(--p));line-height:1.3}
+.rows.plain{gap:0}
+.srow{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px dashed var(--b)}.srow:last-child{border-bottom:0}
+.sumlist .tg+.tg{margin-top:14px;padding-top:12px;border-top:1px solid var(--b)}
+/* جرس الإشعارات: دائرة زغيرة بالأعلى ورقم أحمر */
+button.ib.bellb{position:relative;width:34px;height:34px;border-radius:50%}
+button.ib.bellb.on{background:var(--p);color:#fff;border-color:var(--p)}
+.bellb .dot{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#dc2626;color:#fff;font-size:.65rem;font-weight:700;line-height:18px;font-style:normal;text-align:center;border:2px solid var(--bg);box-sizing:content-box}
+.ntog{display:flex;align-items:center;gap:10px}.ntog .grow{display:flex;flex-direction:column}
+.ntog-ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--p) 12%,transparent);color:var(--p);flex:none}
+.ntog.off .ntog-ic{background:#fee2e2;color:#7f1d1d}
+.ntog button{white-space:nowrap;padding:8px 12px;font-size:.88rem}.ntog .grow{min-width:0}.ntog .m{font-size:.8rem}
+/* إذا الدرجات طويلة والشاشة ضيقة: الأزرار تنزل تحت السطر بدل ما تطلع برا الشاشة */
+.tg .item{flex-wrap:wrap;row-gap:8px}.tg .item>.ln{flex:1 1 auto}

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { STATUS, groupBatches, lineText, shortOf } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
 import { Search, Ban, Trash, Chev } from '../icons';
-import Line from '../line';
+import Line, { TypeGroups } from '../line';
 import Modal from './modal';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export default function AdminOrders({ rows, call, reload, f, setF }) {
@@ -55,7 +55,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
           {sh.batches.map((g) => (<div key={g[0].batch}>
             <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>
               <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
-            <ul className="rows">{g.map((o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
+            <TypeGroups rows={g}>{(o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />
               <div className="side">
                 {['new', 'available', 'baghdad'].includes(o.status)
@@ -69,7 +69,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
                   {o.status !== 'cancelled' && <button className="ib sm-ib" title="إلغاء مع ملاحظة" aria-label="إلغاء" onClick={() => setCancel(o)}><Ban /></button>}
                   <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button></div>
               </div>
-            </li>))}</ul></div>))}
+            </li>)}</TypeGroups></div>))}
         </div>}
       </div>); })}
     {cancel && <CancelModal o={cancel} onClose={() => setCancel(null)} onSave={async (note) => { if (await call('admin_cancel_orders', { p_ids: [cancel.id], p_note: note })) { setCancel(null); reload(); } }} />}
@@ -78,7 +78,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
 function CancelModal({ o, onClose, onSave }) {
   const [note, setNote] = useState('');
   return (<Modal title="إلغاء العدسة" onClose={onClose}>
-    <div className="card" style={{ margin: 0 }}><Line o={o} /></div>
+    <div className="card" style={{ margin: 0 }}><Line o={o} withType /></div>
     <label>ملاحظة تظهر لصاحب المحل (اختياري)</label>
     <textarea rows="3" maxLength="200" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: العدسة غير مصنّعة بهذه الدرجة" />
     <div className="mf"><button className="del" onClick={() => onSave(note)}>تأكيد الإلغاء</button><button className="sec" onClick={onClose}>رجوع</button></div>

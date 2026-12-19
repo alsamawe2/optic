@@ -2,17 +2,17 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, Send, Check, List, Bell, BellOff, Out, Trash, Mega } from '../icons';
-import { NoticeList } from '../notices';
-import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen } from '@/lib/push';
+import { Plus, Send, Check, List, Bell, BellX, Out, Trash } from '../icons';
+import { NoticeList, NoticeToggle } from '../notices';
+import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts } from '@/lib/push';
 import History from './history';
-import Line from '../line';
+import Line, { TypeGroups } from '../line';
 import GlassesArt from '../lensart';
 import { beep } from '@/lib/beep';
 import { sb, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
 import { useBack } from '@/lib/back';
-import { TILES, RANGE, steps, fmt, rxText, typeOf, tileOfType, colorOfType, valid } from '@/lib/lenses';
+import { TILES, RANGE, steps, fmt, rxText, typeOf, tileOfType, valid } from '@/lib/lenses';
 const SPH = steps(RANGE.sph), CYL = steps(RANGE.cyl), ADD = steps(RANGE.add);
 // سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
 const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye == null || o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
@@ -42,12 +42,12 @@ export default function Orders() {
   useEffect(() => {   // تسجيل الجهاز لإشعارات Firebase + فتح التبويب المناسب عند الضغط على الإشعار
     if (!shop) return;
     setSeenS(getSeen('shop-' + shop.id));
-    registerPush((tk) => sb.rpc('save_push_token', { p_token: tk, p_platform: 'android' }));
+    if (alertsOn()) registerPush(savePush);   // الإشعارات ملغاة = ما يسجل الجهاز
     const r = () => load(), o = (e) => setTab(e.detail?.open === 'notices' ? 'notices' : 'mine');
     window.addEventListener('push-received', r); window.addEventListener('push-open', o);
     return () => { window.removeEventListener('push-received', r); window.removeEventListener('push-open', o); };
   }, [shop]); // eslint-disable-line
-  useEffect(() => { try { setSound(localStorage.getItem('snd') !== '0'); const c = JSON.parse(localStorage.getItem('cart-v1') || '[]'); if (Array.isArray(c)) setCart(c.filter(okLine)); } catch {} }, []);
+  useEffect(() => { try { setSound(alertsOn()); const c = JSON.parse(localStorage.getItem('cart-v1') || '[]'); if (Array.isArray(c)) setCart(c.filter(okLine)); } catch {} }, []);
   useEffect(() => { try { localStorage.setItem('cart-v1', JSON.stringify(cart)); } catch {} }, [cart]);
 
   const cnt = (st) => hist.filter((o) => o.status === st).length, nAsk = cnt('baghdad');
@@ -60,11 +60,13 @@ export default function Orders() {
   const maxId = notices?.[0]?.id || 0, unread = (notices || []).filter((n) => n.id > seen).length;
   useEffect(() => {   // إشعار جديد (مراجعة طلب، بغداد، تبليغ عام)
     if (notices === null) return;
-    if (prevNote.current !== null && maxId > prevNote.current) { const n = notices[0]; toast(n.title, 4000); if (sound) beep(); sysNotify(n.title, n.body); }
+    if (prevNote.current !== null && maxId > prevNote.current) { const n = notices[0]; toast(n.title, 4000); if (sound) { beep(); sysNotify(n.title, n.body); } }
     prevNote.current = maxId;
   }, [maxId]); // eslint-disable-line
   useEffect(() => { if (tab === 'notices' && shop && maxId > seen) { setSeen('shop-' + shop.id, maxId); setSeenS(maxId); } }, [tab, maxId, seen, shop]);
-  const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem('snd', v ? '1' : '0'); } catch {} if (v) beep(); };
+  const savePush = (tk) => sb.rpc('save_push_token', { p_token: tk, p_platform: 'android' });
+  // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
+  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePush); } else unregisterPush(); };
   const out = async () => { await unregisterPush(); await sb.auth.signOut(); router.replace('/'); };
   const delAcc = async () => {   // حذف الحساب (شرط Google Play)
     if (!confirm('راح ينحذف حساب المحل وكل طلباته نهائياً. متأكد؟')) return;
@@ -116,12 +118,12 @@ export default function Orders() {
 
   return (<main className={bar ? 'has-bar' : ''} style={{ maxWidth: 820 }}>
     <div className="adm-top"><h1>أهلاً{shop ? `، ${shop.name}` : ''}</h1>
-      <div className="icons"><button className="ib" title={sound ? 'كتم الصوت' : 'تشغيل الصوت'} aria-label="الصوت" onClick={toggleSound}>{sound ? <Bell /> : <BellOff />}</button>
+      <div className="icons"><button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'new' : 'notices'); askWebNotify(); }}>
+          <BellX off={!sound} />{unread > 0 && <i className="dot">{unread > 9 ? '9+' : unread}</i>}</button>
         <button className="ib" title="خروج" aria-label="خروج" onClick={out}><Out /></button></div></div>
     <div className="tabs">
       <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}><Plus /> طلب جديد{cart.length > 0 && <i className="badge soft">{total}</i>}</button>
       <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}><List /> طلباتي{nAsk > 0 && <i className="badge">{nAsk}</i>}</button>
-      <button className={tab === 'notices' ? 'on' : ''} onClick={() => { setTab('notices'); askWebNotify(); }}><Mega /> الإشعارات{unread > 0 && <i className="badge">{unread}</i>}</button>
     </div>
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {net !== true && <p className="err errbar" onClick={load}>{net === false ? 'تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)'
@@ -139,7 +141,7 @@ export default function Orders() {
       <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link><button className="linkbtn" onClick={delAcc}>حذف الحساب</button></p>
     </>}
 
-    {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <NoticeList items={notices} seen={seen} />)}
+    {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><NoticeToggle on={sound} onToggle={toggleSound} /><NoticeList items={notices} seen={seen} /></>)}
 
     {tab === 'new' && view === 'home' && <>
       <p className="m" style={{ margin: '0 0 6px' }}>اختر نوع العدسة اللي تريده</p>
@@ -169,9 +171,9 @@ export default function Orders() {
         {t.hasAxis && <p className="m" style={{ margin: '4px 6px 0' }}>المحور (AXIS) يُكتب فقط إذا CYL مو صفر.</p>}</div>
       <div className="card"><input maxLength="120" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
         {err && <p className="err">{err}</p>}</div>
-      {cart.some((o) => tileOfType(o.type).key === cur) && <div className="card"><b>أضفت من {tile.label}</b><ul className="rows">
-        {cart.map((o, i) => tileOfType(o.type).key === cur && <li key={i} className="item s-new"><Line o={{ ...o, add_pw: o.add }} />
-          <div className="side"><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></div></li>)}</ul></div>}
+      {cart.some((o) => tileOfType(o.type).key === cur) && <div className="card"><b>أضفت من {tile.label}</b>
+        <TypeGroups rows={cart.map((o, i) => [o, i]).filter(([o]) => tileOfType(o.type).key === cur)} of={([o]) => o.type} heads={!!tile.variants} className="rows plain">{([o, i]) =>
+          <li key={i} className="srow"><Line o={{ ...o, add_pw: o.add }} /><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></li>}</TypeGroups></div>}
     </>}
 
     {tab === 'new' && view === 'sum' && <>
@@ -179,14 +181,9 @@ export default function Orders() {
       <div className="card sumh"><div><h2 style={{ margin: 0 }}>قائمة الطلب</h2><div className="m">{shop?.name} · {new Date().toLocaleDateString('ar-IQ')}</div></div>
         <div className="tot"><b>{total}</b><span>عدسة</span></div></div>
       {!groups.length && <div className="card"><p className="m">القائمة فاضية. ارجع واختر نوع عدسة.</p></div>}
-      {groups.map((g) => { const ty = typeOf(g.type), tl = tileOfType(g.type); return (
-        <div className="card grp" key={g.type} style={{ borderTop: `4px solid ${tl.accent}` }}>
-          <div className="grp-h"><GlassesArt k={tl.key} c={colorOfType(g.type)} width={56} /><b>{ty.label}</b><span className="chip s-new">{g.rows.reduce((a, [o]) => a + o.qty, 0)} عدسة</span></div>
-          <table className="sumt" dir="ltr"><thead><tr><th>SPH</th><th>CYL</th>{ty.hasAxis && <th>AXIS</th>}{ty.hasAdd && <th>ADD</th>}<th>العدد</th><th /></tr></thead>
-            <tbody>{g.rows.map(([o, i]) => <tr key={i}>
-              <td>{fmt(o.sph)}</td><td>{fmt(o.cyl)}</td>{ty.hasAxis && <td>{o.axis ?? '—'}</td>}{ty.hasAdd && <td>{fmt(o.add)}</td>}<td><b>{o.qty}</b></td>
-              <td><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></td></tr>)}</tbody></table>
-        </div>); })}
+      {cart.length > 0 && <div className="card sumlist">   {/* كل نوع: عنوان وتحته الدرجات بينها / والعدد مقابلها */}
+        <TypeGroups rows={cart.map((o, i) => [o, i])} of={([o]) => o.type} className="rows plain">{([o, i]) =>
+          <li key={i} className="srow"><Line o={{ ...o, add_pw: o.add }} /><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></li>}</TypeGroups></div>}
       {cart.length > 0 && <div className="card"><label>ملاحظة على الطلب كله</label><input maxLength="120" placeholder="مثال: مستعجل" value={gnote} onChange={(e) => setGnote(e.target.value)} />
         {err && <p className="err">{err}</p>}
         <div className="mf"><button className="sendbtn" onClick={send} disabled={busy}><Send /> إرسال الطلب</button><button className="sec" onClick={copy}>نسخ القائمة</button></div>

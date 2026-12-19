@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Mega, Trash, Send } from './icons';
+import { Mega, Trash, Send, BellX } from './icons';
 // قائمة الإشعارات (للمحل وللمدير). غير المقروء مميز، والتبليغ العام عليه شارة
 export function NoticeList({ items, seen, onDelete }) {
   if (!items.length) return <div className="card"><p className="m">لا توجد إشعارات بعد</p></div>;
@@ -20,4 +20,10 @@ export function Broadcast({ onSend }) {
     <input maxLength="120" placeholder="العنوان (مثال: عطلة يوم الجمعة)" value={t} onChange={(e) => setT(e.target.value)} />
     <textarea rows="3" maxLength="1000" placeholder="التفاصيل (اختياري)" value={b} onChange={(e) => setB(e.target.value)} />
     <button disabled={busy || !t.trim()}><Send /> إرسال للكل</button></form>);
+}
+// تشغيل/إلغاء الإشعارات (داخل قائمة الإشعارات). الملغاة: شخط أحمر على الجرس
+export function NoticeToggle({ on, onToggle }) {
+  return (<div className={'card ntog' + (on ? '' : ' off')}><span className="ntog-ic"><BellX off={!on} /></span>
+    <span className="grow"><b>{on ? 'الإشعارات شغّالة' : 'الإشعارات ملغاة'}</b><span className="m">{on ? 'صوت + إشعار موبايل' : 'بدون صوت وإشعار موبايل'}</span></span>
+    <button className={on ? 'sec' : ''} onClick={onToggle}>{on ? 'إلغاء الإشعارات' : 'تشغيل الإشعارات'}</button></div>);
 }

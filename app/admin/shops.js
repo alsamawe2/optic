@@ -4,7 +4,7 @@ import { sb, tempClient, emailOf } from '@/lib/supabase';
 import { normPhone } from '@/lib/lenses';
 import { STATUS, groupBatches } from '@/lib/status';
 import { Edit, Trash, Info, Ban, Play, Search, Plus } from '../icons';
-import Line from '../line';
+import Line, { TypeGroups } from '../line';
 import Modal from './modal';
 const fmtDate = (d) => new Date(d).toLocaleDateString('ar-IQ');
 
@@ -105,6 +105,6 @@ function InfoModal({ s, rows, onClose }) {
     <h3 style={{ margin: '12px 0 4px' }}>سجل الطلبات</h3>
     <div className="mscroll">{!g.length && <p className="m">لا توجد طلبات</p>}
       {g.slice(0, 20).map((b) => (<div key={b[0].batch} style={{ marginBottom: 10 }}><div className="m">{new Date(b[0].created_at).toLocaleString('ar-IQ')}</div>
-        <ul className="rows">{b.map((o) => <li key={o.id} className={'item ' + STATUS[o.status].cls}><Line o={o} /><div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span></div></li>)}</ul></div>))}</div>
+        <TypeGroups rows={b}>{(o) => <li key={o.id} className={'item ' + STATUS[o.status].cls}><Line o={o} /><div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span></div></li>}</TypeGroups></div>))}</div>
   </Modal>);
 }
