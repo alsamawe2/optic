@@ -37,7 +37,7 @@ export default function Orders() {
   const loadNotices = () => sb.from('notices').select('id,target,title,body,created_at').order('id', { ascending: false }).limit(50)
     .then(({ data, error }) => { if (!error) setNotices(data || []); });   // خطأ = جدول الإشعارات غير موجود بعد
   const loadOrders = () => sb.from('orders').select('id,batch,type,sph,cyl,axis,add_pw,qty,short_qty,eye,note,status,admin_note,created_at').order('id', { ascending: false }).limit(300)
-    .then(({ data, error }) => { setNet(!error); if (error) return; setHist(data || []); setLoaded(true); });
+    .then(({ data, error }) => { setNet(!error || (error.code ? error.message : false)); if (error) return; setHist(data || []); setLoaded(true); });
   useEffect(() => { if (!shop) return; load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [shop]); // eslint-disable-line
   useEffect(() => {   // تسجيل الجهاز لإشعارات Firebase + فتح التبويب المناسب عند الضغط على الإشعار
     if (!shop) return;
@@ -124,7 +124,8 @@ export default function Orders() {
       <button className={tab === 'notices' ? 'on' : ''} onClick={() => { setTab('notices'); askWebNotify(); }}><Mega /> الإشعارات{unread > 0 && <i className="badge">{unread}</i>}</button>
     </div>
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
-    {!net && <p className="err errbar" onClick={load}>تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)</p>}
+    {net !== true && <p className="err errbar" onClick={load}>{net === false ? 'تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)'
+      : `تعذّر تحميل الطلبات: ${net} — قاعدة البيانات تحتاج تحديث (ملف supabase/schema.sql)، بلّغ إدارة المعرض`}</p>}
 
     {tab === 'mine' && <>
       <div className="stats">
