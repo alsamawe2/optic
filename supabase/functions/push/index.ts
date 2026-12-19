@@ -61,12 +61,13 @@ export async function handle(req: Request, env: Env, f: typeof fetch = fetch): P
   if (!cr.ok) return out({ error: 'claim: ' + await cr.text() }, 502);
   const notes: Notice[] = await cr.json();
 
-  let sent = 0, failed = 0; const dead = new Set<string>();
+  let sent = 0, failed = 0, tokenCount = 0; const dead = new Set<string>(), errors = new Set<string>();   // errors: سبب فشل Firebase يظهر بنتيجة الدالة (net._http_response)
   for (const n of notes) {
     const q = n.target === 'admin' ? 'is_admin=eq.true' : n.target === 'shop' ? `shop_id=eq.${n.shop_id}` : 'is_admin=eq.false';
     const tr = await rest(`push_tokens?${q}&select=token`);
-    if (!tr.ok) { failed++; continue; }
+    if (!tr.ok) { failed++; errors.add('tokens: ' + (await tr.text()).slice(0, 150)); continue; }
     const tokens: string[] = (await tr.json()).map((t: { token: string }) => t.token);
+    tokenCount += tokens.length;
     for (let i = 0; i < tokens.length; i += 50) {
       await Promise.all(tokens.slice(i, i + 50).map(async (token) => {
         const r = await f(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
@@ -80,12 +81,13 @@ export async function handle(req: Request, env: Env, f: typeof fetch = fetch): P
         failed++;
         const e = r ? await r.json().catch(() => ({})) : {};
         const code = JSON.stringify(e?.error?.details || '') + (e?.error?.message || '');
+        errors.add(`${r?.status ?? 'network'} ${e?.error?.status || ''} ${(e?.error?.message || '').slice(0, 160)}`.trim());
         if (r && (r.status === 404 || /UNREGISTERED|registration token/i.test(code))) dead.add(token);   // جهاز حذف التطبيق
       }));
     }
   }
   if (dead.size) await rest(`push_tokens?token=in.(${[...dead].map((t) => `"${t}"`).join(',')})`, { method: 'DELETE' });
-  return out({ notices: notes.length, sent, failed, removed: dead.size });
+  return out({ notices: notes.length, sent, failed, removed: dead.size, tokens: tokenCount, ...(errors.size && { errors: [...errors].slice(0, 3) }) });
 }
 
 declare const Deno: { serve(h: (r: Request) => Promise<Response>): void; env: Env } | undefined;
