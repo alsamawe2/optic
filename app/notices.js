@@ -1,0 +1,23 @@
+'use client';
+import { useState } from 'react';
+import { Mega, Trash, Send } from './icons';
+// قائمة الإشعارات (للمحل وللمدير). غير المقروء مميز، والتبليغ العام عليه شارة
+export function NoticeList({ items, seen, onDelete }) {
+  if (!items.length) return <div className="card"><p className="m">لا توجد إشعارات بعد</p></div>;
+  return (<ul className="rows notices">{items.map((n) => (
+    <li key={n.id} className={'item notice' + (n.id > seen ? ' unread' : '') + (n.target === 'all' ? ' all' : '')}>
+      <div className="ln"><div className="ln-top">{n.target === 'all' && <span className="chip s-conf">تبليغ</span>}<b>{n.title}</b></div>
+        {n.body && <div className="nb">{n.body}</div>}
+        <div className="m">{new Date(n.created_at).toLocaleString('ar-IQ')}</div></div>
+      {onDelete && n.target === 'all' && <div className="side"><button className="ib sm-ib danger" title="حذف التبليغ" aria-label="حذف التبليغ" onClick={() => onDelete(n)}><Trash /></button></div>}
+    </li>))}</ul>);
+}
+// نموذج التبليغ للكل (المدير)
+export function Broadcast({ onSend }) {
+  const [t, setT] = useState(''), [b, setB] = useState(''), [busy, setBusy] = useState(false);
+  const go = async (e) => { e.preventDefault(); if (!t.trim() || busy) return; setBusy(true); if (await onSend(t.trim(), b.trim())) { setT(''); setB(''); } setBusy(false); };
+  return (<form className="card bc" onSubmit={go}><b><Mega className="ic" /> تبليغ لكل المحلات</b>
+    <input maxLength="120" placeholder="العنوان (مثال: عطلة يوم الجمعة)" value={t} onChange={(e) => setT(e.target.value)} />
+    <textarea rows="3" maxLength="1000" placeholder="التفاصيل (اختياري)" value={b} onChange={(e) => setB(e.target.value)} />
+    <button disabled={busy || !t.trim()}><Send /> إرسال للكل</button></form>);
+}

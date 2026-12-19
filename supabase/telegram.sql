@@ -12,13 +12,7 @@ begin
   select value into chat from app_config where key = 'telegram_chat';
   if tok is null or chat is null or tok like 'ضع%' then return null; end if;
   select 'طلب جديد من ' || s.name || ' (' || s.whatsapp || E')\n' ||
-         string_agg(case n.type when 'photo_glass' then 'فوتو زجاج' when 'multi' then 'ملتي' when 'photo_multi' then 'فوتو ملتي'
-           when 'blocks_blue' then 'بلوكات أزرق' when 'blocks_green' then 'بلوكات أخضر' when 'photo_blocks_blue' then 'فوتو بلوكات أزرق'
-           when 'photo_blocks_green' then 'فوتو بلوكات أخضر' when 'bifocal' then 'بايفوكل' else 'بلاستيك أبيض' end
-         || ' | ' || case n.eye when 'R' then 'يمين' else 'يسار' end
-         || ' | SPH ' || (case when n.sph > 0 then '+' else '' end) || to_char(n.sph,'FM990.00') || ' | CYL ' || (case when n.cyl > 0 then '+' else '' end) || to_char(n.cyl,'FM990.00')
-         || case when n.add_pw > 0 then ' | ADD ' || '+' || to_char(n.add_pw,'FM990.00') else '' end
-         || ' | ×' || n.qty, E'\n' order by n.id)
+         string_agg(_rx_text(n.type, n.sph, n.cyl, n.axis, n.add_pw, n.qty), E'\n' order by n.id)
     into msg from nt n join shops s on s.id = n.shop_id group by s.name, s.whatsapp limit 1;
   perform net.http_post(url := 'https://api.telegram.org/bot' || tok || '/sendMessage',
     headers := '{"Content-Type":"application/json"}'::jsonb, body := jsonb_build_object('chat_id', chat, 'text', msg));

@@ -80,32 +80,36 @@ alter table orders add column if not exists updated_at timestamptz default now()
 alter table orders drop constraint if exists orders_status_chk;
 alter table orders add constraint orders_status_chk check (status in ('new','available','baghdad','confirmed','cancelled'));
 
-create or replace function admin_set_order_status(p_key text, p_ids bigint[], p_status text) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  perform _chk(p_key);
-  if p_status not in ('available','baghdad') then raise exception 'حالة غير صحيحة'; end if;
-  update orders set status = p_status, updated_at = now() where id = any(p_ids) and status in ('new','available','baghdad');
-end $$;
-grant execute on function admin_set_order_status(text,bigint[],text) to anon, authenticated;
+-- admin_set_order_status: معرّفة تحت بقسم "النقص والإشعارات"
 
 -- ===== لوحة الإدارة: تعطيل محل، إلغاء/حذف طلب، تفاصيل أكثر ===== --
 alter table shops add column if not exists disabled boolean not null default false;
 alter table orders add column if not exists admin_note text;
 
+-- محور السلندر (AXIS) للبايفوكل وفري لوكس + النقص (كم عدسة ناقصة من السطر)
+alter table orders add column if not exists axis smallint;
+alter table orders drop constraint if exists orders_axis_chk;
+alter table orders add constraint orders_axis_chk check (axis between 0 and 180);
+alter table orders add column if not exists short_qty int not null default 0;
+alter table orders drop constraint if exists orders_short_chk;
+alter table orders add constraint orders_short_chk check (short_qty >= 0 and short_qty <= qty);
+
 -- فحص الدرجات والنوع عند الإدخال فقط (نفس lib/lenses.js). ما يأثر على الطلبات القديمة أو تعديلات الأدمن
-create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric) returns boolean
+drop policy if exists "own orders add" on orders;
+drop function if exists _rx_ok(text, numeric, numeric, numeric);
+create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric, p_axis int) returns boolean
 language sql immutable as $$
-  select p_type in ('photo_glass','multi','photo_multi','blocks_blue','blocks_green','photo_blocks_blue','photo_blocks_green','bifocal','white_plastic')
-     and p_sph between -10 and 6 and mod(p_sph * 4, 1) = 0
-     and p_cyl between -4 and 0 and mod(p_cyl * 4, 1) = 0
-     and case when p_type = 'bifocal' then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
+  select p_type in ('photo_glass','multi','photo_multi','blocks_blue','blocks_green','photo_blocks_blue','photo_blocks_green','bifocal','freelux','white_plastic')
+     and p_sph between -20 and 20 and mod(p_sph * 4, 1) = 0
+     and p_cyl between -6 and 6 and mod(p_cyl * 4, 1) = 0
+     and case when p_type in ('bifocal','freelux') then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
+     and case when p_type in ('bifocal','freelux') and p_cyl <> 0 then p_axis between 0 and 180 else p_axis is null end
 $$;
 
 -- المحل المعطّل ما يقدر يرسل طلب، والطلب لازم يكون بدرجات صحيحة
-drop policy if exists "own orders add" on orders;
 create policy "own orders add" on orders for insert to authenticated
-  with check (shop_id = auth.uid() and status = 'new' and admin_note is null and _rx_ok(type, sph, cyl, add_pw)
+  with check (shop_id = auth.uid() and status = 'new' and admin_note is null and short_qty = 0
+              and _rx_ok(type, sph, cyl, add_pw, axis)
               and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled));
 
 drop function if exists admin_list_shops(text);
@@ -117,11 +121,11 @@ begin perform _chk(p_key); return query select s.id,s.name,s.whatsapp,s.created_
 drop function if exists admin_list_orders(text);
 create function admin_list_orders(p_key text)
 returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
-              add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz)
+              add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz, axis smallint, short_qty int)
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
-  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty
     from orders o join shops s on s.id = o.shop_id order by o.created_at desc, o.id limit 1000;
 end $$;
 
@@ -129,30 +133,12 @@ create or replace function admin_set_shop_disabled(p_key text, p_id uuid, p_disa
 language plpgsql security definer set search_path = public as $$
 begin perform _chk(p_key); update shops set disabled = p_disabled where id = p_id; end $$;
 
-create or replace function admin_cancel_orders(p_key text, p_ids bigint[], p_note text) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  perform _chk(p_key);
-  update orders set status = 'cancelled', admin_note = nullif(left(trim(coalesce(p_note,'')), 200), ''), updated_at = now()
-   where id = any(p_ids) and status in ('new','available','baghdad','confirmed');
-end $$;
-
 create or replace function admin_delete_orders(p_key text, p_ids bigint[]) returns void
 language plpgsql security definer set search_path = public as $$
 begin perform _chk(p_key); delete from orders where id = any(p_ids); end $$;
 
-create or replace function shop_answer_order(p_id bigint, p_confirm boolean) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  update orders set status = case when p_confirm then 'confirmed' else 'cancelled' end, updated_at = now()
-   where id = p_id and shop_id = auth.uid() and status = 'baghdad'
-     and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled);
-  if not found then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
-end $$;
-
 grant execute on function admin_list_shops(text), admin_list_orders(text), admin_set_shop_disabled(text,uuid,boolean),
-  admin_cancel_orders(text,bigint[],text), admin_delete_orders(text,bigint[]) to anon, authenticated;
-grant execute on function shop_answer_order(bigint,boolean) to authenticated;
+  admin_delete_orders(text,bigint[]) to anon, authenticated;
 
 -- ملاحظة الطلب الكامل + ملاحظة السطر تنحفظ بنفس الخانة، فالحد 400 بدل 200
 alter table orders drop constraint if exists orders_note_check;
@@ -170,6 +156,184 @@ begin
 end $$;
 revoke all on function shop_delete_account() from public, anon;
 grant execute on function shop_delete_account() to authenticated;
+
+-- ===== النقص والإشعارات: صندوق إشعارات + تبليغ للكل + Push (Firebase) ===== --
+create table if not exists notices(
+  id bigserial primary key,
+  target text not null check (target in ('admin','shop','all')),   -- admin = المدير، shop = محل واحد، all = تبليغ لكل المحلات
+  shop_id uuid references shops on delete cascade,
+  title text not null check (length(title) between 1 and 120),
+  body text check (length(body) <= 1000),
+  created_at timestamptz default now(),
+  pushed_at timestamptz);                                          -- وقت إرساله كإشعار للموبايل (يمنع التكرار)
+create index if not exists notices_shop_idx on notices(shop_id, id desc);
+alter table notices enable row level security;
+drop policy if exists "my notices" on notices;
+create policy "my notices" on notices for select to authenticated using (target = 'all' or (target = 'shop' and shop_id = auth.uid()));
+grant select on notices to authenticated;
+
+-- نص سطر العدسة (للإشعارات وتليغرام)
+create or replace function _type_label(t text) returns text language sql immutable as $$
+  select case t when 'photo_glass' then 'فوتو زجاج' when 'multi' then 'ملتي' when 'photo_multi' then 'فوتو ملتي'
+    when 'blocks_blue' then 'بلوكات أزرق' when 'blocks_green' then 'بلوكات أخضر' when 'photo_blocks_blue' then 'فوتو بلوكات أزرق'
+    when 'photo_blocks_green' then 'فوتو بلوكات أخضر' when 'bifocal' then 'بايفوكل' when 'freelux' then 'فري لوكس'
+    when 'white_plastic' then 'بلاستيك أبيض' else t end $$;
+create or replace function _pw(n numeric) returns text language sql immutable as $$
+  select case when n > 0 then '+' else '' end || to_char(n, 'FM990.00') $$;
+create or replace function _rx_text(p_type text, p_sph numeric, p_cyl numeric, p_axis int, p_add numeric, p_qty int) returns text
+language sql immutable as $$
+  select _type_label(p_type) || ' | SPH ' || _pw(p_sph) || ' | CYL ' || _pw(p_cyl)
+    || case when p_axis is not null then ' | AX ' || p_axis else '' end
+    || case when p_add > 0 then ' | ADD ' || _pw(p_add) else '' end || ' | ×' || p_qty $$;
+
+-- إشعار للمدير عند وصول طلب جديد (مرة وحدة لكل إرسال، مو لكل سطر)
+create or replace function orders_notice_new() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into notices(target, title, body)
+  select 'admin', 'طلب جديد من ' || s.name, count(*) || ' سطر · ' || sum(n.qty) || ' عدسة'
+    from nt n join shops s on s.id = n.shop_id group by s.name;
+  return null;
+exception when others then return null;   -- فشل الإشعار ما يمنع حفظ الطلب
+end $$;
+drop trigger if exists orders_notice_new on orders;
+create trigger orders_notice_new after insert on orders referencing new table as nt for each statement execute function orders_notice_new();
+
+-- لما تخلص مراجعة كل أسطر الطلب: إشعار واحد للمحل بالملخص
+create or replace function _notify_reviewed(p_batches uuid[]) returns void language sql security definer set search_path = public as $$
+  insert into notices(target, shop_id, title, body)
+  select 'shop', o.shop_id, 'تمت مراجعة طلبك',
+    concat_ws(' · ',
+      case when count(*) filter (where o.status = 'available') > 0 then count(*) filter (where o.status = 'available') || ' متوفر' end,
+      case when count(*) filter (where o.status = 'baghdad') > 0 then count(*) filter (where o.status = 'baghdad') || ' بغداد (تحتاج قرارك)' end,
+      case when count(*) filter (where o.status = 'cancelled') > 0 then count(*) filter (where o.status = 'cancelled') || ' ملغاة' end)
+  from orders o where o.batch = any(p_batches)
+  group by o.batch, o.shop_id having count(*) filter (where o.status = 'new') = 0;
+$$;
+
+-- متوفر / بغداد لكل سطر. p_short = النقص (كم عدسة ناقصة، الباقي متوفر). بدونه = السطر كله ناقص
+drop function if exists admin_set_order_status(text, bigint[], text);
+create or replace function admin_set_order_status(p_key text, p_ids bigint[], p_status text, p_short int default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare b uuid[]; nb bigint[];
+begin
+  perform _chk(p_key);
+  if p_status not in ('available','baghdad') then raise exception 'حالة غير صحيحة'; end if;
+  select array_agg(distinct batch) into b from orders where id = any(p_ids) and status = 'new';
+  select array_agg(id) into nb from orders where id = any(p_ids) and status = 'available' and p_status = 'baghdad';
+  update orders set status = p_status, updated_at = now(),
+         short_qty = case when p_status = 'baghdad'
+                          then least(qty, greatest(1, coalesce(p_short, case when status = 'baghdad' and short_qty > 0 then short_qty else qty end)))
+                          else 0 end
+   where id = any(p_ids) and status in ('new','available','baghdad');
+  perform _notify_reviewed(coalesce(b, '{}'));
+  -- سطر تحوّل لبغداد بعد ما خلصت المراجعة: إشعار منفصل
+  insert into notices(target, shop_id, title, body)
+  select 'shop', shop_id, 'عدسة تحتاج قرارك (بغداد)', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty) || case when short_qty < qty then ' (النقص ' || short_qty || ')' else '' end, E'\n')
+    from orders where id = any(coalesce(nb, '{}')) group by shop_id;
+end $$;
+
+create or replace function admin_cancel_orders(p_key text, p_ids bigint[], p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare b uuid[]; n text := nullif(left(trim(coalesce(p_note,'')), 200), '');
+begin
+  perform _chk(p_key);
+  select array_agg(distinct batch) into b from orders where id = any(p_ids) and status = 'new';
+  update orders set status = 'cancelled', admin_note = n, updated_at = now()
+   where id = any(p_ids) and status in ('new','available','baghdad','confirmed');
+  insert into notices(target, shop_id, title, body)
+  select 'shop', shop_id, 'أُلغيت عدسات من طلبك', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty), E'\n') || coalesce(E'\nالسبب: ' || n, '')
+    from orders where id = any(p_ids) and status = 'cancelled' group by shop_id;
+  perform _notify_reviewed(coalesce(b, '{}'));
+end $$;
+
+-- قرار المحل على سطر بغداد: تثبيت = يطلب النقص من بغداد. إلغاء = يلغي النقص فقط (والمتوفر يبقى)، أو السطر كله إذا كله ناقص
+create or replace function shop_answer_order(p_id bigint, p_confirm boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare o orders; nm text; sh int;
+begin
+  select * into o from orders where id = p_id and shop_id = auth.uid() and status = 'baghdad' for update;
+  if not found or exists (select 1 from shops s where s.id = auth.uid() and s.disabled) then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
+  sh := case when o.short_qty > 0 then o.short_qty else o.qty end;
+  if p_confirm then
+    update orders set status = 'confirmed', updated_at = now() where id = p_id;
+  elsif sh < o.qty then
+    update orders set qty = qty - sh, short_qty = 0, status = 'available', updated_at = now(),
+           admin_note = concat_ws(' | ', admin_note, 'أُلغي النقص: ' || sh) where id = p_id;
+  else
+    update orders set status = 'cancelled', updated_at = now() where id = p_id;
+  end if;
+  select name into nm from shops where id = auth.uid();
+  insert into notices(target, title, body) values ('admin',
+    nm || case when p_confirm then ' ثبّت طلب بغداد' else ' ألغى طلب بغداد' end,
+    _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || case when sh < o.qty then ' (النقص ' || sh || ')' else '' end);
+end $$;
+
+-- تبليغ لكل المحلات + صندوق إشعارات المدير
+create or replace function admin_broadcast(p_key text, p_title text, p_body text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  if length(trim(coalesce(p_title,''))) = 0 then raise exception 'اكتب عنوان التبليغ'; end if;
+  insert into notices(target, title, body) values ('all', left(trim(p_title), 120), nullif(left(trim(coalesce(p_body,'')), 1000), ''));
+end $$;
+drop function if exists admin_list_notices(text);
+create function admin_list_notices(p_key text) returns setof notices
+language plpgsql security definer set search_path = public as $$
+begin perform _chk(p_key); return query select * from notices where target in ('admin','all') order by id desc limit 100; end $$;
+create or replace function admin_delete_notice(p_key text, p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin perform _chk(p_key); delete from notices where id = p_id and target in ('admin','all'); end $$;
+
+grant execute on function admin_set_order_status(text,bigint[],text,int), admin_cancel_orders(text,bigint[],text),
+  admin_broadcast(text,text,text), admin_list_notices(text), admin_delete_notice(text,bigint) to anon, authenticated;
+grant execute on function shop_answer_order(bigint,boolean) to authenticated;
+revoke all on function _notify_reviewed(uuid[]) from public, anon, authenticated;
+
+-- أجهزة الموبايل اللي توصلها الإشعارات (توكن Firebase). ما يوصلها المتصفح إلا عبر الدوال
+create table if not exists push_tokens(
+  token text primary key check (length(token) <= 4096),
+  shop_id uuid references shops on delete cascade,
+  is_admin boolean not null default false,
+  platform text,
+  updated_at timestamptz default now());
+alter table push_tokens enable row level security;
+
+create or replace function save_push_token(p_token text, p_platform text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from shops where id = auth.uid()) then raise exception 'سجّل دخول أولاً'; end if;
+  insert into push_tokens(token, shop_id, is_admin, platform) values (p_token, auth.uid(), false, left(p_platform, 20))
+  on conflict (token) do update set shop_id = excluded.shop_id, is_admin = false, platform = excluded.platform, updated_at = now();
+end $$;
+create or replace function admin_save_push_token(p_key text, p_token text, p_platform text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  insert into push_tokens(token, shop_id, is_admin, platform) values (p_token, null, true, left(p_platform, 20))
+  on conflict (token) do update set shop_id = null, is_admin = true, platform = excluded.platform, updated_at = now();
+end $$;
+create or replace function drop_push_token(p_token text) returns void
+language sql security definer set search_path = public as $$ delete from push_tokens where token = p_token; $$;
+grant execute on function save_push_token(text,text) to authenticated;
+grant execute on function admin_save_push_token(text,text,text), drop_push_token(text) to anon, authenticated;
+
+-- كل إشعار جديد يروح لدالة push (Supabase Edge Function) اللي ترسله لـ Firebase
+do $$ begin create extension if not exists pg_net with schema extensions;
+exception when others then raise notice 'pg_net غير متوفر: إشعارات الموبايل متوقفة (الإشعارات داخل التطبيق تشتغل)'; end $$;
+insert into app_config values ('push_url', 'https://cjlldaxivdigaracqeel.supabase.co/functions/v1/push') on conflict (key) do nothing;
+create or replace function notices_push() returns trigger language plpgsql security definer set search_path = public as $$
+declare u text; ids jsonb;
+begin
+  select value into u from app_config where key = 'push_url';
+  if u is null or not exists (select 1 from pg_extension where extname = 'pg_net') then return null; end if;
+  select jsonb_agg(id) into ids from nn;
+  execute 'select net.http_post(url := $1, body := $2, headers := $3)'
+    using u, jsonb_build_object('ids', ids), '{"Content-Type":"application/json"}'::jsonb;
+  return null;
+exception when others then return null;
+end $$;
+drop trigger if exists notices_push on notices;
+create trigger notices_push after insert on notices referencing new table as nn for each statement execute function notices_push();
 
 -- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
 notify pgrst, 'reload schema';

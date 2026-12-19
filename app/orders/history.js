@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { STATUS, groupBatches } from '@/lib/status';
+import { STATUS, groupBatches, shortOf } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
 import { sb, arErr } from '@/lib/supabase';
 import { Check, X, Chev } from '../icons';
@@ -33,12 +33,14 @@ export default function History({ hist, f, setF, reload, setErr }) {
           <Chev className={'chev' + (isOpen ? ' up' : '')} />
         </button>
         {isOpen && <div className="acc-b">
-          {ask && <p className="note-bag">بعض العدسات غير متوفرة وتنطلب من بغداد. اضغط <b>تثبيت</b> إذا تريدها، أو <b>إلغاء</b>.</p>}
+          {ask && <p className="note-bag">بعض العدسات ناقصة وتنطلب من بغداد. اضغط <b>تثبيت</b> حتى نطلب النقص من بغداد، أو <b>إلغاء</b>. إذا جزء منها متوفر، الإلغاء يشيل النقص فقط والمتوفر يبقى.</p>}
           <ul className="rows">{g.map((o) => (
             <li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />
               <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
-                {o.status === 'baghdad' && <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء</button></div>}</div>
+                {o.status === 'baghdad' && (shortOf(o) < o.qty
+                  ? <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت النقص ({shortOf(o)})</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء النقص</button></div>
+                  : <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء</button></div>)}</div>
             </li>))}</ul>
         </div>}
       </div>); })}

@@ -36,6 +36,9 @@ function Lens({ k, c, id }) {
       {k === 'bifocal' && <><Mount /><Sun x={14} y={-15} r={3.6} />
         <path d="M-18 7H18A18 16 0 0 1 -18 7Z" fill="rgba(255,255,255,.85)" stroke="#0e7490" strokeWidth="1.8" />
         <text y="20" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#0e7490">Aa</text></>}
+      {k === 'freelux' && <><Corridor /><path d="M-22 -2q7-6 14 0t14 0t14 0" fill="none" stroke="#db2777" strokeWidth="1.6" opacity=".55" strokeLinecap="round" />
+        <text y="-9" textAnchor="middle" fontSize="11" fontWeight="800" fill="#db2777">FL</text>
+        <Star x={15} y={-16} s={0.8} fill="#fce7f3" stroke="#db2777" /><Star x={-16} y={14} s={0.55} fill="#fce7f3" stroke="#db2777" /></>}
       {k === 'white_plastic' && <><Star x={11} y={-11} s={1.2} /><Star x={-14} y={10} s={0.75} /><Star x={14} y={15} s={0.5} /></>}
       <ellipse cx="-9" cy="-15" rx="19" ry="9" transform="rotate(-32 -9 -15)" fill={`url(#${id}s)`} />
       <path className="glint" d="M-6 -34H4L-10 34H-20Z" fill="#fff" />

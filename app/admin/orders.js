@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { STATUS, groupBatches, lineText } from '@/lib/status';
+import { STATUS, groupBatches, lineText, shortOf } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
 import { Search, Ban, Trash, Chev } from '../icons';
 import Line from '../line';
@@ -22,7 +22,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
   const byShop = (() => { const m = new Map(); shown.forEach((g) => { const id = g[0].shop_id; if (!m.has(id)) m.set(id, { id, name: g[0].shop_name, wa: g[0].shop_whatsapp, batches: [] }); m.get(id).batches.push(g); }); return [...m.values()]; })();
   const confirmed = filtered.filter((o) => o.status === 'confirmed');
   const copy = async () => {
-    const t = confirmed.map((o) => `${o.shop_name}: ${lineText(o)}`).join('\n');
+    const t = confirmed.map((o) => `${o.shop_name}: ${lineText(o, shortOf(o))}`).join('\n');   // الكمية = النقص المطلوب من بغداد
     try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { prompt('انسخ القائمة', t); }
   };
   const delIds = (ids, what) => confirm(`حذف ${what} نهائياً؟`) && act('admin_delete_orders', { p_ids: ids });
@@ -60,9 +60,11 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
               <div className="side">
                 {['new', 'available', 'baghdad'].includes(o.status)
                   ? <div className="seg" role="group" aria-label="التوفر">
-                      <button className={o.status === 'available' ? 'on ok' : ''} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'available' })}>متوفر</button>
-                      <button className={o.status === 'baghdad' ? 'on bag' : ''} onClick={() => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad' })}>بغداد</button></div>
-                  : <span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>}
+                      <button className={o.status === 'available' ? 'on ok' : ''} onClick={() => o.status !== 'available' && act('admin_set_order_status', { p_ids: [o.id], p_status: 'available' })}>متوفر</button>
+                      <button className={o.status === 'baghdad' ? 'on bag' : ''} onClick={() => o.status !== 'baghdad' && act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad' })}>بغداد</button></div>
+                  : null}
+                {o.status === 'baghdad' && <ShortEdit key={o.short_qty} o={o} onSave={(n) => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad', p_short: n })} />}
+                {!['new', 'available', 'baghdad'].includes(o.status) && <span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>}
                 <div className="acts">
                   {o.status !== 'cancelled' && <button className="ib sm-ib" title="إلغاء مع ملاحظة" aria-label="إلغاء" onClick={() => setCancel(o)}><Ban /></button>}
                   <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button></div>
@@ -81,4 +83,15 @@ function CancelModal({ o, onClose, onSave }) {
     <textarea rows="3" maxLength="200" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: العدسة غير مصنّعة بهذه الدرجة" />
     <div className="mf"><button className="del" onClick={() => onSave(note)}>تأكيد الإلغاء</button><button className="sec" onClick={onClose}>رجوع</button></div>
   </Modal>);
+}
+
+// خانة النقص: الزبون طلب 10 ومتوفر 5 => النقص 5 (يروح لقرار المحل: يطلبه من بغداد أو يلغيه)
+function ShortEdit({ o, onSave }) {
+  const cur = shortOf(o), [v, setV] = useState(String(cur));
+  const n = Math.min(o.qty, Math.max(1, parseInt(v) || 1)), dirty = n !== cur;
+  return (<label className="shorted" title="كم عدسة ناقصة من هذا السطر">النقص
+    <input type="number" inputMode="numeric" min="1" max={o.qty} value={v} onChange={(e) => setV(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && dirty && onSave(n)} />
+    <span className="m">من {o.qty}</span>
+    {dirty && <button className="sm" onClick={() => onSave(n)}>حفظ</button>}</label>);
 }

@@ -45,3 +45,21 @@ npm install && npm run dev
   - سياسة الخصوصية: `https://alsamawe2.github.io/optic/privacy/`
   - حذف الحساب: `https://alsamawe2.github.io/optic/delete-account/`
 - صور المتجر موجودة بمجلد `store/`.
+
+## الإشعارات (داخل التطبيق + Firebase)
+- كل حدث ينحفظ بجدول `notices` ويظهر بتبويب «الإشعارات» (المحل والمدير):
+  - طلب جديد → المدير.
+  - مراجعة الطلب، عدسة صارت بغداد، إلغاء → المحل.
+  - قرار المحل على النقص → المدير.
+  - تبليغ للكل → كل المحلات.
+- الموبايل (Push) يحتاج ملفات Firebase، مرة وحدة:
+  1. Firebase Console → مشروع جديد → Add app → Android → package: `com.anasoptics.orders`.
+  2. نزّل `google-services.json` وحطه بـ `android/app/` (أو بـ GitHub Secret باسم `GOOGLE_SERVICES_JSON`). بدونه التطبيق ينبني بدون Push.
+  3. Project settings → Service accounts → Generate new private key.
+  4. Supabase → Edge Functions → Secrets → `FCM_SERVICE_ACCOUNT` = محتوى الملف كامل.
+     - هذا الملف سري: لا ترفعه على GitHub.
+  5. Supabase → Edge Functions → دالة جديدة باسم `push` بالكود `supabase/functions/push/index.ts`.
+     - طفّي «Verify JWT».
+     - أو من الطرفية: `supabase functions deploy push --no-verify-jwt`.
+- قاعدة البيانات ترسل أرقام الإشعارات الجديدة للدالة عبر `pg_net`.
+  - الرابط محفوظ بـ `app_config.push_url`.

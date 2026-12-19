@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Plus, Send, Check, List, Bell, BellOff, Out, Trash } from '../icons';
+import { Plus, Send, Check, List, Bell, BellOff, Out, Trash, Mega } from '../icons';
+import { NoticeList } from '../notices';
+import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen } from '@/lib/push';
 import History from './history';
 import Line from '../line';
 import GlassesArt from '../lensart';
@@ -10,14 +12,14 @@ import { beep } from '@/lib/beep';
 import { sb, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
 import { useBack } from '@/lib/back';
-import { TILES, RANGE, steps, fmt, typeOf, tileOfType, colorOfType, valid } from '@/lib/lenses';
+import { TILES, RANGE, steps, fmt, rxText, typeOf, tileOfType, colorOfType, valid } from '@/lib/lenses';
 const SPH = steps(RANGE.sph), CYL = steps(RANGE.cyl), ADD = steps(RANGE.add);
 // سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
-const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
-  && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
+const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye == null || o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
+  && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && (t.hasAxis && o.cyl !== 0 ? valid(o.axis, RANGE.axis) : o.axis == null)
+  && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
 const PEND = 'pend-v1';   // دفعة قيد الإرسال: تمنع تكرار الطلب إذا انقطع الرد بعد نجاح الحفظ
-const eye0 = () => ({ on: true, sph: 0, cyl: 0, add: ADD[0], qty: 1 });
-const EYES = [['R', 'يمين'], ['L', 'يسار']];
+const rx0 = () => ({ sph: 0, cyl: 0, axis: '', add: ADD[0], qty: 1 });
 const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;
 const Badge = ({ t }) => t.badge === 'dots' ? <span className="bdg"><i style={{ background: '#2563eb' }} /><i style={{ background: '#16a34a' }} /></span> : <span className="bdg">{t.badge}</span>;
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> c / 4).toString(16));
@@ -25,14 +27,26 @@ const uuid = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e
 export default function Orders() {
   const router = useRouter(), shop = useShop();
   const [tab, setTab] = useState('new'), [view, setView] = useState('home'), [cur, setCur] = useState('bifocal'), [color, setColor] = useState('blue');
-  const [eyes, setEyes] = useState({ R: eye0(), L: eye0() }), [note, setNote] = useState(''), [gnote, setGnote] = useState('');
+  const [rx, setRx] = useState(rx0()), [note, setNote] = useState(''), [gnote, setGnote] = useState('');
   const [cart, setCart] = useState([]), [hist, setHist] = useState([]), [loaded, setLoaded] = useState(false), [err, setErr] = useState('');
   const [mf, setMf] = useState('all'), [sound, setSound] = useState(true), [flash, setFlash] = useState(''), [busy, setBusy] = useState(false), prevAsk = useRef(null);
-  const [net, setNet] = useState(true);
+  const [net, setNet] = useState(true), [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0), prevNote = useRef(null);
+  const ft = useRef(0), toast = (m, ms = 2500) => { clearTimeout(ft.current); setFlash(m); ft.current = setTimeout(() => setFlash(''), ms); };   // رسالة وحدة بوقتها
 
-  const load = () => sb.from('orders').select('id,batch,type,sph,cyl,add_pw,qty,eye,note,status,admin_note,created_at').order('id', { ascending: false }).limit(300)
+  const load = () => { loadNotices(); return loadOrders(); };
+  const loadNotices = () => sb.from('notices').select('id,target,title,body,created_at').order('id', { ascending: false }).limit(50)
+    .then(({ data, error }) => { if (!error) setNotices(data || []); });   // خطأ = جدول الإشعارات غير موجود بعد
+  const loadOrders = () => sb.from('orders').select('id,batch,type,sph,cyl,axis,add_pw,qty,short_qty,eye,note,status,admin_note,created_at').order('id', { ascending: false }).limit(300)
     .then(({ data, error }) => { setNet(!error); if (error) return; setHist(data || []); setLoaded(true); });
-  useEffect(() => { if (!shop) return; load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [shop]);
+  useEffect(() => { if (!shop) return; load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [shop]); // eslint-disable-line
+  useEffect(() => {   // تسجيل الجهاز لإشعارات Firebase + فتح التبويب المناسب عند الضغط على الإشعار
+    if (!shop) return;
+    setSeenS(getSeen('shop-' + shop.id));
+    registerPush((tk) => sb.rpc('save_push_token', { p_token: tk, p_platform: 'android' }));
+    const r = () => load(), o = (e) => setTab(e.detail?.open === 'notices' ? 'notices' : 'mine');
+    window.addEventListener('push-received', r); window.addEventListener('push-open', o);
+    return () => { window.removeEventListener('push-received', r); window.removeEventListener('push-open', o); };
+  }, [shop]); // eslint-disable-line
   useEffect(() => { try { setSound(localStorage.getItem('snd') !== '0'); const c = JSON.parse(localStorage.getItem('cart-v1') || '[]'); if (Array.isArray(c)) setCart(c.filter(okLine)); } catch {} }, []);
   useEffect(() => { try { localStorage.setItem('cart-v1', JSON.stringify(cart)); } catch {} }, [cart]);
 
@@ -40,11 +54,18 @@ export default function Orders() {
   useEffect(() => {   // تنبيه عند ظهور عدسة تحتاج قرار المحل (طلب بغداد)
     document.title = nAsk ? `(${nAsk}) طلباتي` : 'معرض أنس للبصريات';
     if (!loaded) return;
-    if (prevAsk.current !== null && nAsk > prevAsk.current) { setFlash('عدسة تحتاج قرارك: طلب بغداد'); setTimeout(() => setFlash(''), 4000); if (sound) beep(); }
+    if (notices === null && prevAsk.current !== null && nAsk > prevAsk.current) { toast('عدسة تحتاج قرارك: طلب بغداد', 4000); if (sound) beep(); }
     prevAsk.current = nAsk;
-  }, [nAsk, loaded, sound]);
+  }, [nAsk, loaded, sound, notices]);
+  const maxId = notices?.[0]?.id || 0, unread = (notices || []).filter((n) => n.id > seen).length;
+  useEffect(() => {   // إشعار جديد (مراجعة طلب، بغداد، تبليغ عام)
+    if (notices === null) return;
+    if (prevNote.current !== null && maxId > prevNote.current) { const n = notices[0]; toast(n.title, 4000); if (sound) beep(); sysNotify(n.title, n.body); }
+    prevNote.current = maxId;
+  }, [maxId]); // eslint-disable-line
+  useEffect(() => { if (tab === 'notices' && shop && maxId > seen) { setSeen('shop-' + shop.id, maxId); setSeenS(maxId); } }, [tab, maxId, seen, shop]);
   const toggleSound = () => { const v = !sound; setSound(v); try { localStorage.setItem('snd', v ? '1' : '0'); } catch {} if (v) beep(); };
-  const out = async () => { await sb.auth.signOut(); router.replace('/'); };
+  const out = async () => { await unregisterPush(); await sb.auth.signOut(); router.replace('/'); };
   const delAcc = async () => {   // حذف الحساب (شرط Google Play)
     if (!confirm('راح ينحذف حساب المحل وكل طلباته نهائياً. متأكد؟')) return;
     const { error } = await sb.rpc('shop_delete_account');
@@ -54,20 +75,21 @@ export default function Orders() {
   };
   const goMine = (f) => { setMf(f); setTab('mine'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
-  const toast = (m) => { setFlash(m); setTimeout(() => setFlash(''), 2500); };
 
   const tile = TILES.find((t) => t.key === cur), dbType = tile.variants ? tile.variants.find((v) => v.color === color).key : tile.key, t = typeOf(dbType);
-  const setEye = (k, o) => setEyes({ ...eyes, [k]: { ...eyes[k], ...o } });
+  const setR = (o) => setRx({ ...rx, ...o });
+  const needAxis = !!t.hasAxis && rx.cyl !== 0;
   const total = cart.reduce((a, o) => a + o.qty, 0);
   const addItem = () => {
-    const items = EYES.filter(([k]) => eyes[k].on).map(([k]) => ({ type: dbType, eye: k, sph: eyes[k].sph, cyl: eyes[k].cyl, add: t.hasAdd ? eyes[k].add : 0, qty: eyes[k].qty, note }));
-    if (!items.length) return setErr('فعّل عين وحدة على الأقل');
-    setErr(''); setCart([...cart, ...items]); setNote(''); toast(`أُضيفت ${items.length === 2 ? 'عدستان' : 'عدسة'} للقائمة`);
-    setEyes({ R: { ...eye0(), on: eyes.R.on }, L: { ...eye0(), on: eyes.L.on } });   // تصفير الدرجات والعدد للعدسة الجاية
+    const axis = needAxis ? Number(rx.axis) : null;
+    if (needAxis && (rx.axis === '' || !valid(axis, RANGE.axis))) return setErr('اكتب المحور (AXIS) من 0 إلى 180');
+    const item = { type: dbType, sph: rx.sph, cyl: rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: rx.qty, note };
+    setErr(''); setCart([...cart, item]); setNote(''); toast('أُضيفت العدسة للقائمة');
+    setRx(rx0());   // تصفير الدرجات والعدد للعدسة الجاية
   };
   const groups = []; cart.forEach((o, i) => { let g = groups.find((x) => x.type === o.type); if (!g) groups.push(g = { type: o.type, rows: [] }); g.rows.push([o, i]); });
   const listText = () => `طلب عدسات من ${shop?.name || ''}\n` + groups.map((g) => `\n${typeOf(g.type).label}:\n` + g.rows.map(([o]) =>
-    `  ${o.eye === 'R' ? 'يمين' : 'يسار'} | SPH ${fmt(o.sph)} | CYL ${fmt(o.cyl)}${o.add ? ` | ADD ${fmt(o.add)}` : ''} | ×${o.qty}`).join('\n')).join('\n') + `\n\nالمجموع: ${total} عدسة${gnote ? `\nملاحظة: ${gnote}` : ''}`;
+    `  ${rxText(o)}`).join('\n')).join('\n') + `\n\nالمجموع: ${total} عدسة${gnote ? `\nملاحظة: ${gnote}` : ''}`;
   const copy = async () => { try { await navigator.clipboard.writeText(listText()); toast('تم نسخ القائمة'); } catch { prompt('انسخ القائمة', listText()); } };
   const send = async () => {
     if (!cart.length || busy || !shop) return;
@@ -77,7 +99,7 @@ export default function Orders() {
     let p = null; try { p = JSON.parse(localStorage.getItem(PEND) || 'null'); } catch {}
     const retry = p?.sig === sig, batch = retry ? p.batch : uuid();   // نفس القائمة بعد فشل سابق = نفس الدفعة
     try { localStorage.setItem(PEND, JSON.stringify({ sig, batch })); } catch {}
-    const rows = cart.map((o, i) => ({ batch, shop_id: shop.id, type: o.type, sph: o.sph, cyl: o.cyl, add_pw: o.add, qty: o.qty, eye: o.eye,
+    const rows = cart.map((o, i) => ({ batch, shop_id: shop.id, type: o.type, sph: o.sph, cyl: o.cyl, axis: o.axis ?? null, add_pw: o.add, qty: o.qty, eye: o.eye ?? null,
       note: ((i === 0 && gnote.trim() ? `ملاحظة الطلب: ${gnote.trim()}` : '') + (i === 0 && gnote.trim() && o.note ? ' | ' : '') + (o.note || '')).slice(0, 400) || null }));
     let error = null;
     const ex = retry ? await sb.from('orders').select('id').eq('batch', batch).limit(1) : { data: [] };
@@ -89,7 +111,7 @@ export default function Orders() {
     setCart([]); setGnote(''); setErr(''); setView('home'); load(); toast('تم إرسال الطلب'); goMine('all');
   };
   useBack(tab === 'new' && view !== 'home', () => go('home'));   // زر الرجوع: من شاشة النوع/القائمة إلى الأنواع
-  useBack(tab === 'mine', () => setTab('new'));
+  useBack(tab !== 'new', () => setTab('new'));
   const bar = cart.length > 0 && tab === 'new' && view !== 'sum';
 
   return (<main className={bar ? 'has-bar' : ''} style={{ maxWidth: 820 }}>
@@ -99,6 +121,7 @@ export default function Orders() {
     <div className="tabs">
       <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}><Plus /> طلب جديد{cart.length > 0 && <i className="badge soft">{total}</i>}</button>
       <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}><List /> طلباتي{nAsk > 0 && <i className="badge">{nAsk}</i>}</button>
+      <button className={tab === 'notices' ? 'on' : ''} onClick={() => { setTab('notices'); askWebNotify(); }}><Mega /> الإشعارات{unread > 0 && <i className="badge">{unread}</i>}</button>
     </div>
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {!net && <p className="err errbar" onClick={load}>تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)</p>}
@@ -114,6 +137,8 @@ export default function Orders() {
       <History hist={hist} f={mf} setF={setMf} reload={load} setErr={setErr} />
       <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link><button className="linkbtn" onClick={delAcc}>حذف الحساب</button></p>
     </>}
+
+    {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <NoticeList items={notices} seen={seen} />)}
 
     {tab === 'new' && view === 'home' && <>
       <p className="m" style={{ margin: '0 0 6px' }}>اختر نوع العدسة اللي تريده</p>
@@ -131,15 +156,16 @@ export default function Orders() {
       <div className="swit">{TILES.map((x) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
         <button key={x.key} className={x.key === cur ? 'on' : ''} onClick={() => setCur(x.key)}>{x.label}{n > 0 && <i className="badge">{n}</i>}</button>); })}</div>
       {tile.variants && <div className="card"><label>اللون</label><div className="seg big">{tile.variants.map((v) => <button key={v.color} className={color === v.color ? 'on ' + v.color : ''} onClick={() => setColor(v.color)}>{v.label}</button>)}</div></div>}
-      <div className="card rx"><table className="rxt"><thead><tr><th>العين</th><th>SPH</th><th>CYL</th>{t.hasAdd && <th>ADD</th>}<th>العدد</th></tr></thead>
-        <tbody>{EYES.map(([k, label]) => { const e = eyes[k]; return (
-          <tr key={k} className={'eye-' + k + (e.on ? '' : ' off')}>
-            <td><label className="eyel"><input type="checkbox" checked={e.on} onChange={(x) => setEye(k, { on: x.target.checked })} />{label}</label></td>
-            <td><select disabled={!e.on} value={e.sph} onChange={(x) => setEye(k, { sph: +x.target.value })}>{SPH.map(num)}</select></td>
-            <td><select disabled={!e.on} value={e.cyl} onChange={(x) => setEye(k, { cyl: +x.target.value })}>{CYL.map(num)}</select></td>
-            {t.hasAdd && <td><select disabled={!e.on} value={e.add} onChange={(x) => setEye(k, { add: +x.target.value })}>{ADD.map(num)}</select></td>}
-            <td><input type="number" min="1" max="999" disabled={!e.on} value={e.qty} onChange={(x) => setEye(k, { qty: Math.min(999, Math.max(1, parseInt(x.target.value) || 1)) })} /></td>
-          </tr>); })}</tbody></table></div>
+      <div className="card rx"><table className="rxt" dir="ltr"><thead><tr><th>SPH</th><th>CYL</th>{t.hasAxis && <th>AXIS</th>}{t.hasAdd && <th>ADD</th>}<th>العدد</th></tr></thead>
+        <tbody><tr>
+          <td><select aria-label="SPH" value={rx.sph} onChange={(x) => setR({ sph: +x.target.value })}>{SPH.map(num)}</select></td>
+          <td><select aria-label="CYL" value={rx.cyl} onChange={(x) => setR({ cyl: +x.target.value, ...(+x.target.value === 0 && { axis: '' }) })}>{CYL.map(num)}</select></td>
+          {t.hasAxis && <td><input aria-label="AXIS" type="number" inputMode="numeric" min="0" max="180" placeholder={needAxis ? '0-180' : '—'} disabled={!needAxis}
+            value={rx.axis} onChange={(x) => setR({ axis: x.target.value === '' ? '' : String(Math.min(180, Math.max(0, parseInt(x.target.value) || 0))) })} /></td>}
+          {t.hasAdd && <td><select aria-label="ADD" value={rx.add} onChange={(x) => setR({ add: +x.target.value })}>{ADD.map(num)}</select></td>}
+          <td><input aria-label="العدد" type="number" min="1" max="999" value={rx.qty} onChange={(x) => setR({ qty: Math.min(999, Math.max(1, parseInt(x.target.value) || 1)) })} /></td>
+        </tr></tbody></table>
+        {t.hasAxis && <p className="m" style={{ margin: '4px 6px 0' }}>المحور (AXIS) يُكتب فقط إذا CYL مو صفر.</p>}</div>
       <div className="card"><input maxLength="120" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
         {err && <p className="err">{err}</p>}</div>
       {cart.some((o) => tileOfType(o.type).key === cur) && <div className="card"><b>أضفت من {tile.label}</b><ul className="rows">
@@ -155,9 +181,9 @@ export default function Orders() {
       {groups.map((g) => { const ty = typeOf(g.type), tl = tileOfType(g.type); return (
         <div className="card grp" key={g.type} style={{ borderTop: `4px solid ${tl.accent}` }}>
           <div className="grp-h"><GlassesArt k={tl.key} c={colorOfType(g.type)} width={56} /><b>{ty.label}</b><span className="chip s-new">{g.rows.reduce((a, [o]) => a + o.qty, 0)} عدسة</span></div>
-          <table className="sumt"><thead><tr><th>العين</th><th>SPH</th><th>CYL</th>{ty.hasAdd && <th>ADD</th>}<th>العدد</th><th /></tr></thead>
-            <tbody>{g.rows.map(([o, i]) => <tr key={i}><td><span className={'eyeb ' + (o.eye === 'R' ? 'r' : 'l')}>{o.eye === 'R' ? 'يمين' : 'يسار'}</span></td>
-              <td dir="ltr">{fmt(o.sph)}</td><td dir="ltr">{fmt(o.cyl)}</td>{ty.hasAdd && <td dir="ltr">{fmt(o.add)}</td>}<td><b>{o.qty}</b></td>
+          <table className="sumt" dir="ltr"><thead><tr><th>SPH</th><th>CYL</th>{ty.hasAxis && <th>AXIS</th>}{ty.hasAdd && <th>ADD</th>}<th>العدد</th><th /></tr></thead>
+            <tbody>{g.rows.map(([o, i]) => <tr key={i}>
+              <td>{fmt(o.sph)}</td><td>{fmt(o.cyl)}</td>{ty.hasAxis && <td>{o.axis ?? '—'}</td>}{ty.hasAdd && <td>{fmt(o.add)}</td>}<td><b>{o.qty}</b></td>
               <td><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></td></tr>)}</tbody></table>
         </div>); })}
       {cart.length > 0 && <div className="card"><label>ملاحظة على الطلب كله</label><input maxLength="120" placeholder="مثال: مستعجل" value={gnote} onChange={(e) => setGnote(e.target.value)} />
