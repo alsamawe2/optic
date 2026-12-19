@@ -209,4 +209,5 @@ button.ib.bellb.on{background:var(--p);color:#fff;border-color:var(--p)}
 /* إذا الدرجات طويلة والشاشة ضيقة: الأزرار تنزل تحت السطر بدل ما تطلع برا الشاشة */
 .tg .item{flex-wrap:wrap;row-gap:8px}.tg .item>.ln{flex:1 1 auto}
 .ntog-b{display:flex;flex-direction:column;gap:6px}
+.ntog .ver{display:block;font-size:.7rem;color:var(--m);margin-top:3px;direction:rtl}
 .ntog .ps{display:block;font-size:.78rem;margin-top:3px;line-height:1.5}.ps.good{color:#15803d}.ps.bad{color:#b91c1c}
