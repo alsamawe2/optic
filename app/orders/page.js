@@ -33,17 +33,35 @@ export default function Orders() {
   const [net, setNet] = useState(true), [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0), prevNote = useRef(null);
   const ft = useRef(0), toast = (m, ms = 2500) => { clearTimeout(ft.current); setFlash(m); ft.current = setTimeout(() => setFlash(''), ms); };   // رسالة وحدة بوقتها
 
-  const load = () => { loadNotices(); return loadOrders(); };
+  // تقليل الاستهلاك: كل 20 ثانية سؤال صغير (shop_ping = بصمة الطلبات|الإشعارات)، والتحميل فقط للي تغيّر
+  const sig = useRef(null);
+  const load = async () => {   // تحميل كامل (أول مرة وبعد أي إجراء)
+    const { data } = await sb.rpc('shop_ping'); sig.current = data ? data.split('|') : null;   // البصمة قبل البيانات حتى ما يفوتنا تغيير
+    loadNotices(); return loadOrders();
+  };
+  const sync = async () => {
+    const { data, error } = await sb.rpc('shop_ping');
+    if (error || !data) return load();   // SQL قديم أو انقطاع: مثل قبل
+    const c = data.split('|'), p = sig.current; sig.current = c;
+    setNet((v) => (v === false ? true : v));
+    if (!p || c[0] !== p[0]) loadOrders();
+    if (!p || c[1] !== p[1]) loadNotices();
+  };
   const loadNotices = () => sb.from('notices').select('id,target,title,body,created_at').order('id', { ascending: false }).limit(50)
     .then(({ data, error }) => { if (!error) setNotices(data || []); });   // خطأ = جدول الإشعارات غير موجود بعد
   const loadOrders = () => sb.from('orders').select('id,batch,type,sph,cyl,axis,add_pw,qty,short_qty,eye,note,status,admin_note,created_at').order('id', { ascending: false }).limit(300)
     .then(({ data, error }) => { setNet(!error || (error.code ? error.message : false)); if (error) return; setHist(data || []); setLoaded(true); });
-  useEffect(() => { if (!shop) return; load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [shop]); // eslint-disable-line
+  useEffect(() => {
+    if (!shop) return; load();
+    const t = setInterval(sync, 20000), v = () => !document.hidden && sync();   // رجع للتطبيق: تحقق فوراً
+    document.addEventListener('visibilitychange', v);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
+  }, [shop]); // eslint-disable-line
   useEffect(() => {   // تسجيل الجهاز لإشعارات Firebase + فتح التبويب المناسب عند الضغط على الإشعار
     if (!shop) return;
     setSeenS(getSeen('shop-' + shop.id));
     if (alertsOn()) registerPush(savePush);   // الإشعارات ملغاة = ما يسجل الجهاز
-    const r = () => load(), o = (e) => setTab(e.detail?.open === 'notices' ? 'notices' : 'mine');
+    const r = () => sync(), o = (e) => setTab(e.detail?.open === 'notices' ? 'notices' : 'mine');
     window.addEventListener('push-received', r); window.addEventListener('push-open', o);
     return () => { window.removeEventListener('push-received', r); window.removeEventListener('push-open', o); };
   }, [shop]); // eslint-disable-line

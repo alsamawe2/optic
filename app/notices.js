@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Mega, Trash, Send, BellX } from './icons';
+import { beep } from '@/lib/beep';
 // قائمة الإشعارات (للمحل وللمدير). غير المقروء مميز، والتبليغ العام عليه شارة
 export function NoticeList({ items, seen, onDelete }) {
   if (!items.length) return <div className="card"><p className="m">لا توجد إشعارات بعد</p></div>;
@@ -22,8 +23,9 @@ export function Broadcast({ onSend }) {
     <button disabled={busy || !t.trim()}><Send /> إرسال للكل</button></form>);
 }
 // تشغيل/إلغاء الإشعارات (داخل قائمة الإشعارات). الملغاة: شخط أحمر على الجرس
-export function NoticeToggle({ on, onToggle }) {
+export function NoticeToggle({ on, onToggle }) {   // تجربة الصوت تفعّل الصوت بالمتصفح أيضاً
   return (<div className={'card ntog' + (on ? '' : ' off')}><span className="ntog-ic"><BellX off={!on} /></span>
     <span className="grow"><b>{on ? 'الإشعارات شغّالة' : 'الإشعارات ملغاة'}</b><span className="m">{on ? 'صوت + إشعار موبايل' : 'بدون صوت وإشعار موبايل'}</span></span>
-    <button className={on ? 'sec' : ''} onClick={onToggle}>{on ? 'إلغاء الإشعارات' : 'تشغيل الإشعارات'}</button></div>);
+    <span className="ntog-b">{on && <button className="sec" onClick={beep}>تجربة الصوت</button>}
+      <button className={on ? 'sec' : ''} onClick={onToggle}>{on ? 'إلغاء الإشعارات' : 'تشغيل الإشعارات'}</button></span></div>);
 }

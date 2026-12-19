@@ -17,6 +17,7 @@ export default function Admin() {
   const [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [of, setOf] = useState('new');
   const [shops, setShops] = useState(null), [rows, setRows] = useState([]), [e, setE] = useState(''), [sound, setSound] = useState(true), [flash, setFlash] = useState('');
   const prevNew = useRef(null), prevNote = useRef(null);
+  const sig = useRef(null), upd = useRef(null), allRef = useRef(false);   // البصمة + آخر تعديل محمّل + كل السجل؟
   const [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0);   // null = جدول الإشعارات غير موجود (SQL قديم)
 
   const savePush = (k) => (t) => sb.rpc('admin_save_push_token', { p_key: k, p_token: t, p_platform: 'android' });
@@ -25,15 +26,39 @@ export default function Admin() {
     const { error } = await sb.rpc(fn, { p_key: key, ...args });
     if (error) { setE(error.message); return false; } setE(''); return true;
   }, [key]);
-  const reload = useCallback(async (k = key) => {
-    const [s, o, n] = await Promise.all([sb.rpc('admin_list_shops', { p_key: k }), sb.rpc('admin_list_orders', { p_key: k }), sb.rpc('admin_list_notices', { p_key: k })]);
+  // الطلبات: آخر 30 يوم (أو كل السجل)، أو فقط اللي تغيّر بعد since. SQL قديم (بدون المعاملات): الطريقة القديمة
+  const listOrders = (k, since) => sb.rpc('admin_list_orders', since ? { p_key: k, p_since: since } : { p_key: k, p_days: allRef.current ? null : 30 })
+    .then((r) => (r.error?.code === 'PGRST202' ? sb.rpc('admin_list_orders', { p_key: k }) : r));
+  const maxUpd = (rs, m = null) => rs.reduce((a, o) => (o.updated_at && (!a || o.updated_at > a) ? o.updated_at : a), m);
+  const reload = useCallback(async (k = key) => {   // تحميل كامل (أول مرة، حذف، تغيير بالمحلات)
+    const pg = await sb.rpc('admin_ping', { p_key: k }); sig.current = !pg.error && pg.data ? pg.data.split('|') : null;   // البصمة قبل البيانات
+    const [s, o, n] = await Promise.all([sb.rpc('admin_list_shops', { p_key: k }), listOrders(k), sb.rpc('admin_list_notices', { p_key: k })]);
     if (!n.error) setNotices(n.data || []);
     if (s.error) { setE(s.error.message); return /مفتاح/.test(s.error.message) ? 'bad' : 'err'; }
     setShops(s.data);                       // المحلات تظهر حتى لو فشل تحميل الطلبات
     if (o.error) setE('تعذر تحميل الطلبات: ' + o.error.message + ' — شغّل ملف supabase/schema.sql الجديد بـ SQL Editor ثم حدّث الصفحة');
-    else setRows(o.data || []);
+    else { setRows(o.data || []); upd.current = maxUpd(o.data || []); }
     return 'ok';
-  }, [key]);
+  }, [key]); // eslint-disable-line
+  // كل 15 ثانية: سؤال صغير (admin_ping)، ويحمّل بس اللي تغيّر: سطور الطلبات المعدّلة أو الإشعارات
+  const sync = useCallback(async (k = key) => {
+    if (!k) return;
+    const pg = await sb.rpc('admin_ping', { p_key: k });
+    if (pg.error || !pg.data) return reload(k);   // SQL قديم أو انقطاع: تحميل كامل مثل قبل
+    const c = pg.data.split('|'), p = sig.current;
+    if (!p || c[1] !== p[1] || c[3] !== p[3] || (c[0] !== p[0] && !upd.current)) return reload(k);   // حذف / محل جديد أو محذوف
+    sig.current = c;
+    await Promise.all([
+      c[0] !== p[0] && listOrders(k, upd.current).then(({ data, error }) => {
+        if (error || !data) return;
+        upd.current = maxUpd(data, upd.current);
+        setRows((prev) => { const m = new Map(prev.map((o) => [o.id, o])); data.forEach((o) => m.set(o.id, o));
+          return [...m.values()].sort((a, b) => (a.created_at === b.created_at ? a.id - b.id : a.created_at < b.created_at ? 1 : -1)); });
+      }),
+      c[2] !== p[2] && sb.rpc('admin_list_notices', { p_key: k }).then(({ data, error }) => { if (!error) setNotices(data || []); }),
+    ]);
+  }, [key, reload]); // eslint-disable-line
+  const loadAll = () => { if (allRef.current) return; allRef.current = true; reload(); };   // «كل السجل» بفلتر التاريخ
 
   useEffect(() => {
     let k = ''; try { k = sessionStorage.getItem('ak') || ''; setSound(alertsOn()); } catch {}
@@ -42,11 +67,15 @@ export default function Admin() {
     reload(k).then((r) => { if (r === 'bad') return out(); if (r === 'ok' && alertsOn()) registerPush(savePush(k)); });
   }, []); // eslint-disable-line
   useEffect(() => {   // إشعار Firebase وصل والتطبيق مفتوح: حدّث فوراً. الضغط على الإشعار: افتح الطلبات
-    const r = () => reload(), o = () => setTab('orders');
+    const r = () => sync(), o = () => setTab('orders');
     window.addEventListener('push-received', r); window.addEventListener('push-open', o);
     return () => { window.removeEventListener('push-received', r); window.removeEventListener('push-open', o); };
-  }, [reload]);
-  useEffect(() => { if (!key) return; const t = setInterval(() => reload(), 15000); return () => clearInterval(t); }, [key, reload]);
+  }, [sync]);
+  useEffect(() => {   // يستمر حتى والصفحة بالخلفية (السؤال صغير) حتى يوصل تنبيه الطلب الجديد
+    if (!key) return; const t = setInterval(() => sync(), 15000), v = () => !document.hidden && sync();
+    document.addEventListener('visibilitychange', v);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
+  }, [key, sync]);
 
   const batches = useMemo(() => groupBatches(rows), [rows]);
   const nNew = batches.filter((g) => g.some((o) => o.status === 'new')).length;
@@ -72,8 +101,8 @@ export default function Admin() {
   // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
   const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePush(key)); } else unregisterPush(); };
   useBack(tab !== 'orders', () => setTab('orders'));
-  const sendAll = async (t, b) => { const ok = await call('admin_broadcast', { p_title: t, p_body: b }); if (ok) { reload(); toast('تم إرسال التبليغ لكل المحلات'); } return ok; };
-  const delNotice = (n) => confirm('حذف هذا التبليغ؟') && call('admin_delete_notice', { p_id: n.id }).then((ok) => ok && reload());
+  const sendAll = async (t, b) => { const ok = await call('admin_broadcast', { p_title: t, p_body: b }); if (ok) { sync(); toast('تم إرسال التبليغ لكل المحلات'); } return ok; };
+  const delNotice = (n) => confirm('حذف هذا التبليغ؟') && call('admin_delete_notice', { p_id: n.id }).then((ok) => ok && sync());
   const go = (t, f) => { setTab(t); if (f) setOf(f); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (<main style={{ maxWidth: 1000 }}>
@@ -94,7 +123,7 @@ export default function Admin() {
       </div></>}
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
-    {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={reload} f={of} setF={setOf} />}
+    {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={sync} f={of} setF={setOf} onAll={loadAll} />}
     {shops && tab === 'notices' && <>
       <NoticeToggle on={sound} onToggle={toggleSound} />
       {notices === null ? <div className="card"><p className="m">الإشعارات تحتاج تشغيل ملف supabase/schema.sql الجديد بـ SQL Editor.</p></div> : <>

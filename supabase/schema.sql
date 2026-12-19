@@ -112,21 +112,32 @@ create policy "own orders add" on orders for insert to authenticated
               and _rx_ok(type, sph, cyl, add_pw, axis)
               and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled));
 
+-- المحلات مع عدد طلبات كل محل وآخر طلب (محسوبة بالقاعدة، لأن اللوحة تحمّل آخر 30 يوم فقط)
 drop function if exists admin_list_shops(text);
 create function admin_list_shops(p_key text)
-returns table(id uuid, name text, whatsapp text, created_at timestamptz, disabled boolean)
+returns table(id uuid, name text, whatsapp text, created_at timestamptz, disabled boolean, orders bigint, last_order timestamptz)
 language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); return query select s.id,s.name,s.whatsapp,s.created_at,s.disabled from shops s order by s.created_at desc; end $$;
+begin perform _chk(p_key); return query
+  select s.id,s.name,s.whatsapp,s.created_at,s.disabled,
+         (select count(distinct o.batch) from orders o where o.shop_id = s.id), (select max(o.created_at) from orders o where o.shop_id = s.id)
+  from shops s order by s.created_at desc; end $$;
 
+-- الطلبات: آخر p_days يوم (null = كل السجل) + أي عدسة بعدها تنتظر (جديدة / بغداد).
+-- p_since: فقط السطور اللي تغيّرت بعد هذا الوقت (مع دقيقة احتياط) حتى ما ينعاد تحميل كل شي
 drop function if exists admin_list_orders(text);
-create function admin_list_orders(p_key text)
+drop function if exists admin_list_orders(text,int,timestamptz);
+create function admin_list_orders(p_key text, p_days int default 30, p_since timestamptz default null)
 returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
-              add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz, axis smallint, short_qty int)
+              add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz, axis smallint, short_qty int,
+              updated_at timestamptz)
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
-  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty
-    from orders o join shops s on s.id = o.shop_id order by o.created_at desc, o.id limit 1000;
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at
+    from orders o join shops s on s.id = o.shop_id
+    where case when p_since is not null then o.updated_at > p_since - interval '1 minute'
+               else p_days is null or o.created_at >= now() - make_interval(days => p_days) or o.status in ('new','baghdad') end
+    order by o.created_at desc, o.id limit 5000;
 end $$;
 
 create or replace function admin_set_shop_disabled(p_key text, p_id uuid, p_disabled boolean) returns void
@@ -137,7 +148,7 @@ create or replace function admin_delete_orders(p_key text, p_ids bigint[]) retur
 language plpgsql security definer set search_path = public as $$
 begin perform _chk(p_key); delete from orders where id = any(p_ids); end $$;
 
-grant execute on function admin_list_shops(text), admin_list_orders(text), admin_set_shop_disabled(text,uuid,boolean),
+grant execute on function admin_list_shops(text), admin_list_orders(text,int,timestamptz), admin_set_shop_disabled(text,uuid,boolean),
   admin_delete_orders(text,bigint[]) to anon, authenticated;
 
 -- ملاحظة الطلب الكامل + ملاحظة السطر تنحفظ بنفس الخانة، فالحد 400 بدل 200
@@ -334,6 +345,45 @@ exception when others then return null;
 end $$;
 drop trigger if exists notices_push on notices;
 create trigger notices_push after insert on notices referencing new table as nn for each statement execute function notices_push();
+
+-- ===== تقليل الاستهلاك: سؤال صغير «أكو شي جديد؟» بدل تحميل كل القوائم كل 15 ثانية ===== --
+-- updated_at يتحدث تلقائياً مع أي إضافة أو تعديل (وما يكدر المحل يغيّره بنفسه)
+create or replace function _touch() returns trigger language plpgsql as $$ begin new.updated_at := now(); return new; end $$;
+drop trigger if exists orders_touch on orders;
+create trigger orders_touch before insert or update on orders for each row execute function _touch();
+create index if not exists orders_shop_idx on orders(shop_id, id desc);
+create index if not exists orders_upd_idx on orders(updated_at);
+create index if not exists orders_created_idx on orders(created_at desc);
+-- عدّاد الحذف (حذف عدسات أو محل): يخلي اللوحة تعيد التحميل الكامل
+create table if not exists rev(k text primary key, v bigint not null default 0);
+alter table rev enable row level security;
+insert into rev values ('orders_del', 0) on conflict (k) do nothing;
+create or replace function _bump_del() returns trigger language plpgsql security definer set search_path = public as $$
+begin update rev set v = v + 1 where k = 'orders_del'; return null; end $$;
+drop trigger if exists orders_del_rev on orders;
+create trigger orders_del_rev after delete on orders for each statement execute function _bump_del();
+
+-- بصمة المدير: الطلبات | الحذف | الإشعارات | المحلات
+create or replace function admin_ping(p_key text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  return concat_ws('|',
+    coalesce((select max(updated_at) from orders)::text, '-'),
+    (select v from rev where k = 'orders_del')::text,
+    (select count(*) || ':' || coalesce(max(id), 0) from notices where target in ('admin','all')),
+    (select count(*) || ':' || coalesce(max(created_at)::text, '-') from shops));
+end $$;
+-- بصمة المحل: طلباته | إشعاراته
+create or replace function shop_ping() returns text
+language sql security definer set search_path = public as $$
+  select concat_ws('|',
+    (select count(*) || ':' || coalesce(max(updated_at)::text, '-') from orders where shop_id = auth.uid()),
+    (select count(*) || ':' || coalesce(max(id), 0) from notices where target = 'all' or (target = 'shop' and shop_id = auth.uid())));
+$$;
+revoke all on function admin_ping(text), shop_ping() from public;
+grant execute on function admin_ping(text) to anon, authenticated;
+grant execute on function shop_ping() to authenticated;
 
 -- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
 notify pgrst, 'reload schema';

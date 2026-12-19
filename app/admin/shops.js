@@ -30,7 +30,7 @@ export default function AdminShops({ shops, rows, call, reload, setE }) {
     </div>
     <div className="card"><ul className="rows">
       {!list.length && <li className="m">لا توجد محلات</li>}
-      {list.map((s) => { const st = stats[s.id]; return (
+      {list.map((s) => { const st = s.orders != null ? (s.orders > 0 ? { n: s.orders, last: s.last_order } : null) : stats[s.id]; return (
         <li key={s.id} className={'item shop' + (s.disabled ? ' off' : '')}>
           <span className="avatar">{s.name.trim().charAt(0)}</span>
           <div className="grow"><b>{s.name}</b>{s.disabled && <span className="chip s-can" style={{ marginInlineStart: 6 }}>معطّل</span>}
@@ -99,10 +99,10 @@ function InfoModal({ s, rows, onClose }) {
     <div className="kv"><span>رقم الواتساب</span><a dir="ltr" href={`https://wa.me/${s.whatsapp}`} target="_blank" rel="noreferrer">{s.whatsapp}</a></div>
     <div className="kv"><span>تاريخ التسجيل</span><b>{fmtDate(s.created_at)}</b></div>
     <div className="kv"><span>الحالة</span><b>{s.disabled ? 'معطّل' : 'فعّال'}</b></div>
-    <div className="kv"><span>عدد الطلبات</span><b>{g.length} ({rows.length} عدسة)</b></div>
-    <div className="kv"><span>آخر طلب</span><b>{g.length ? new Date(g[0][0].created_at).toLocaleString('ar-IQ') : '—'}</b></div>
+    <div className="kv"><span>عدد الطلبات</span><b>{s.orders ?? g.length}</b></div>
+    <div className="kv"><span>آخر طلب</span><b>{s.last_order || g.length ? new Date(s.last_order || g[0][0].created_at).toLocaleString('ar-IQ') : '—'}</b></div>
     <div className="chips" style={{ marginTop: 10 }}>{Object.keys(STATUS).map((k) => by(k) > 0 && <span key={k} className={'chip ' + STATUS[k].cls}>{STATUS[k].label}: {by(k)}</span>)}</div>
-    <h3 style={{ margin: '12px 0 4px' }}>سجل الطلبات</h3>
+    <h3 style={{ margin: '12px 0 4px' }}>آخر الطلبات</h3>
     <div className="mscroll">{!g.length && <p className="m">لا توجد طلبات</p>}
       {g.slice(0, 20).map((b) => (<div key={b[0].batch} style={{ marginBottom: 10 }}><div className="m">{new Date(b[0].created_at).toLocaleString('ar-IQ')}</div>
         <TypeGroups rows={b}>{(o) => <li key={o.id} className={'item ' + STATUS[o.status].cls}><Line o={o} /><div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span></div></li>}</TypeGroups></div>))}</div>

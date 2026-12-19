@@ -63,3 +63,13 @@ npm install && npm run dev
      - أو من الطرفية: `supabase functions deploy push --no-verify-jwt`.
 - قاعدة البيانات ترسل أرقام الإشعارات الجديدة للدالة عبر `pg_net`.
   - الرابط محفوظ بـ `app_config.push_url`.
+
+## تحديث قاعدة البيانات تلقائياً
+- `.github/workflows/supabase.yml` يشغّل `supabase/schema.sql` على Supabase وحده كلما تغيّر الملف (معاملة وحدة: أي خطأ = ولا تغيير).
+- يحتاج GitHub Secret مرة وحدة باسم `SUPABASE_DB_URL`:
+  - Supabase ← Connect ← **Session pooler** ← انسخ الرابط وبدّل `[YOUR-PASSWORD]` بكلمة سر القاعدة.
+- تشغيل يدوي: Actions ← Supabase schema ← Run workflow.
+
+## الاستهلاك
+- التطبيق يسأل كل 15–20 ثانية سؤال صغير (`shop_ping` / `admin_ping`) ويحمّل بس اللي تغيّر.
+- لوحة الإدارة تحمّل آخر 30 يوم + كل العدسات اللي تنتظر (جديدة / بغداد)؛ الأقدم من فلتر التاريخ ← «كل السجل».

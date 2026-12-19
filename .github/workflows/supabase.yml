@@ -1,0 +1,30 @@
+name: Supabase schema
+# يشغّل supabase/schema.sql على قاعدة البيانات تلقائياً كلما تغيّر، بدل لصقه يدوياً بـ SQL Editor.
+# يحتاج GitHub Secret مرة وحدة: SUPABASE_DB_URL = رابط Session pooler من Supabase (Connect) مع كلمة سر القاعدة.
+# الملف ينشغّل كمعاملة وحدة: إذا صار أي خطأ ما يتغيّر شي بالقاعدة.
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/schema.sql']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: supabase-schema
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply supabase/schema.sql (single transaction)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Missing secret SUPABASE_DB_URL (Supabase > Connect > Session pooler URI with the database password)"
+            exit 1
+          fi
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          psql "$SUPABASE_DB_URL" -X -1 -q -v ON_ERROR_STOP=1 -f supabase/schema.sql
+          echo "schema.sql applied"

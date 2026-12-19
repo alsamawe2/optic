@@ -208,3 +208,4 @@ button.ib.bellb.on{background:var(--p);color:#fff;border-color:var(--p)}
 .ntog button{white-space:nowrap;padding:8px 12px;font-size:.88rem}.ntog .grow{min-width:0}.ntog .m{font-size:.8rem}
 /* إذا الدرجات طويلة والشاشة ضيقة: الأزرار تنزل تحت السطر بدل ما تطلع برا الشاشة */
 .tg .item{flex-wrap:wrap;row-gap:8px}.tg .item>.ln{flex:1 1 auto}
+.ntog-b{display:flex;flex-direction:column;gap:6px}

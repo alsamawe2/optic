@@ -6,7 +6,7 @@ import { Search, Ban, Trash, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
 import Modal from './modal';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-export default function AdminOrders({ rows, call, reload, f, setF }) {
+export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
   const [open, setOpen] = useState({}), [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
   const act = async (fn, args) => { if (await call(fn, args)) reload(); };
 
@@ -30,7 +30,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
   return (<>
     <div className="filters">
       <label className="search"><Search /><input placeholder="بحث باسم المحل أو رقمه" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-      <select value={range} onChange={(e) => setRange(e.target.value)}><option value="all">كل التواريخ</option><option value="day">اليوم</option><option value="week">آخر 7 أيام</option></select>
+      <select value={range} onChange={(e) => { setRange(e.target.value); if (e.target.value === 'old') onAll(); }}><option value="all">آخر 30 يوم</option><option value="day">اليوم</option><option value="week">آخر 7 أيام</option><option value="old">كل السجل</option></select>
       <select value={type} onChange={(e) => setType(e.target.value)}><option value="">كل الأنواع</option>{TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
     </div>
     <div className="chips">
@@ -39,7 +39,7 @@ export default function AdminOrders({ rows, call, reload, f, setF }) {
       <button className={f === 'all' ? 'on' : ''} onClick={() => setF('all')}>الكل ({all.length})</button>
     </div>
     {f === 'bag' && <div className="card"><button className="sec" onClick={copy} disabled={!confirmed.length}>{copied ? 'تم النسخ' : `نسخ قائمة بغداد المثبّتة (${confirmed.length})`}</button></div>}
-    {!shown.length && <div className="card"><p className="m">لا توجد طلبات{q || type || range !== 'all' ? ' بهذه الفلاتر' : ''}</p></div>}
+    {!shown.length && <div className="card"><p className="m">لا توجد طلبات{q || type || !['all', 'old'].includes(range) ? ' بهذه الفلاتر' : ''}</p></div>}
     {byShop.map((sh) => {
       const lines = sh.batches.flat(), nNew = lines.filter((o) => o.status === 'new').length, nBag = lines.filter((o) => o.status === 'baghdad').length;
       const isOpen = open[sh.id] ?? nNew > 0;
