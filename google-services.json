@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "121171000042",
+    "project_id": "anas-optics",
+    "storage_bucket": "anas-optics.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:121171000042:android:94fd2fdf221c4d4a3bb593",
+        "android_client_info": {
+          "package_name": "com.anasoptics.orders"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBA4en8WX90Jnl06s9i0fxnnuiPt6LyM5w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
