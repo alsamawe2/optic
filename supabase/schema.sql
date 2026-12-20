@@ -210,15 +210,24 @@ drop trigger if exists orders_notice_new on orders;
 create trigger orders_notice_new after insert on orders referencing new table as nt for each statement execute function orders_notice_new();
 
 -- لما تخلص مراجعة كل أسطر الطلب: إشعار واحد للمحل بالملخص
+-- كل طلب محل = قائمة وحدة. إشعار واحد للمحل بعد ما تكتمل مراجعة القائمة، وفقط إذا فيها سطر بغداد (تحتاج قرار).
+-- إذا كلها متوفرة ما ينرسل شي. السطور الملغاة (وسببها) تدخل بنفس الإشعار
+create or replace function _review_done(p_batches uuid[]) returns uuid[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(batch), '{}') from (
+    select batch from orders where batch = any(p_batches) group by batch
+    having count(*) filter (where status = 'new') = 0 and count(*) filter (where status = 'baghdad') > 0) x;
+$$;
 create or replace function _notify_reviewed(p_batches uuid[]) returns void language sql security definer set search_path = public as $$
   insert into notices(target, shop_id, title, body)
   select 'shop', o.shop_id, 'تمت مراجعة طلبك',
-    concat_ws(' · ',
-      case when count(*) filter (where o.status = 'available') > 0 then count(*) filter (where o.status = 'available') || ' متوفر' end,
-      case when count(*) filter (where o.status = 'baghdad') > 0 then count(*) filter (where o.status = 'baghdad') || ' بغداد (تحتاج قرارك)' end,
-      case when count(*) filter (where o.status = 'cancelled') > 0 then count(*) filter (where o.status = 'cancelled') || ' ملغاة' end)
-  from orders o where o.batch = any(p_batches)
-  group by o.batch, o.shop_id having count(*) filter (where o.status = 'new') = 0;
+    concat_ws(E'\n',
+      concat_ws(' · ',
+        case when count(*) filter (where o.status = 'available') > 0 then count(*) filter (where o.status = 'available') || ' متوفر' end,
+        case when count(*) filter (where o.status = 'baghdad') > 0 then count(*) filter (where o.status = 'baghdad') || ' بغداد (تحتاج قرارك)' end,
+        case when count(*) filter (where o.status = 'cancelled') > 0 then count(*) filter (where o.status = 'cancelled') || ' ملغاة' end),
+      string_agg(case when o.status = 'cancelled' then 'ملغاة: ' || _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || coalesce(' — ' || o.admin_note, '') end, E'\n' order by o.id))
+  from orders o where o.batch = any(_review_done(p_batches))
+  group by o.batch, o.shop_id;
 $$;
 
 -- متوفر / بغداد لكل سطر. p_short = النقص (كم عدسة ناقصة، الباقي متوفر). بدونه = السطر كله ناقص
@@ -230,31 +239,33 @@ begin
   perform _chk(p_key);
   if p_status not in ('available','baghdad') then raise exception 'حالة غير صحيحة'; end if;
   select array_agg(distinct batch) into b from orders where id = any(p_ids) and status = 'new';
-  select array_agg(id) into nb from orders where id = any(p_ids) and status = 'available' and p_status = 'baghdad';
+  -- سطر تحوّل لبغداد بعد ما اكتملت مراجعة قائمته (مو أثناء المراجعة): إشعار واحد لكل طلب
+  select array_agg(o.id) into nb from orders o where o.id = any(p_ids) and o.status = 'available' and p_status = 'baghdad'
+     and not exists (select 1 from orders x where x.batch = o.batch and x.status = 'new');
   update orders set status = p_status, updated_at = now(),
          short_qty = case when p_status = 'baghdad'
                           then least(qty, greatest(1, coalesce(p_short, case when status = 'baghdad' and short_qty > 0 then short_qty else qty end)))
                           else 0 end
    where id = any(p_ids) and status in ('new','available','baghdad');
   perform _notify_reviewed(coalesce(b, '{}'));
-  -- سطر تحوّل لبغداد بعد ما خلصت المراجعة: إشعار منفصل
   insert into notices(target, shop_id, title, body)
-  select 'shop', shop_id, 'عدسة تحتاج قرارك (بغداد)', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty) || case when short_qty < qty then ' (النقص ' || short_qty || ')' else '' end, E'\n')
-    from orders where id = any(coalesce(nb, '{}')) group by shop_id;
+  select 'shop', shop_id, 'عدسة تحتاج قرارك (بغداد)', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty) || case when short_qty < qty then ' (النقص ' || short_qty || ')' else '' end, E'\n' order by id)
+    from orders where id = any(coalesce(nb, '{}')) group by batch, shop_id;
 end $$;
 
 create or replace function admin_cancel_orders(p_key text, p_ids bigint[], p_note text) returns void
 language plpgsql security definer set search_path = public as $$
-declare b uuid[]; n text := nullif(left(trim(coalesce(p_note,'')), 200), '');
+declare b uuid[]; done uuid[]; n text := nullif(left(trim(coalesce(p_note,'')), 200), '');
 begin
   perform _chk(p_key);
   select array_agg(distinct batch) into b from orders where id = any(p_ids) and status = 'new';
   update orders set status = 'cancelled', admin_note = n, updated_at = now()
    where id = any(p_ids) and status in ('new','available','baghdad','confirmed');
+  done := _review_done(coalesce(b, '{}'));   -- طلبات اكتملت بهذا الإلغاء وفيها بغداد: الإلغاء يدخل بإشعار المراجعة الواحد
   insert into notices(target, shop_id, title, body)
   select 'shop', shop_id, 'أُلغيت عدسات من طلبك', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty), E'\n') || coalesce(E'\nالسبب: ' || n, '')
-    from orders where id = any(p_ids) and status = 'cancelled' group by shop_id;
-  perform _notify_reviewed(coalesce(b, '{}'));
+    from orders where id = any(p_ids) and status = 'cancelled' and not (batch = any(done)) group by shop_id;
+  perform _notify_reviewed(done);
 end $$;
 
 -- قرار المحل على سطر بغداد: تثبيت = يطلب النقص من بغداد. إلغاء = يلغي النقص فقط (والمتوفر يبقى)، أو السطر كله إذا كله ناقص
@@ -298,7 +309,7 @@ begin perform _chk(p_key); delete from notices where id = p_id and target in ('a
 grant execute on function admin_set_order_status(text,bigint[],text,int), admin_cancel_orders(text,bigint[],text),
   admin_broadcast(text,text,text), admin_list_notices(text), admin_delete_notice(text,bigint) to anon, authenticated;
 grant execute on function shop_answer_order(bigint,boolean) to authenticated;
-revoke all on function _notify_reviewed(uuid[]) from public, anon, authenticated;
+revoke all on function _notify_reviewed(uuid[]), _review_done(uuid[]) from public, anon, authenticated;
 
 -- أجهزة الموبايل اللي توصلها الإشعارات (توكن Firebase). ما يوصلها المتصفح إلا عبر الدوال
 create table if not exists push_tokens(
