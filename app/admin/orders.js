@@ -4,6 +4,7 @@ import { STATUS, groupBatches, lineText, shortOf } from '@/lib/status';
 import { TYPES } from '@/lib/lenses';
 import { Search, Ban, Trash, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
+import { deliveryLabel } from '@/lib/delivery';
 import Modal from './modal';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
@@ -53,7 +54,7 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
         {isOpen && <div className="acc-b">
           <div className="m">واتساب: <a dir="ltr" href={`https://wa.me/${sh.wa}`} target="_blank" rel="noreferrer">{sh.wa}</a></div>
           {sh.batches.map((g) => (<div key={g[0].batch}>
-            <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>
+            <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>{g[0].delivery && <span className={'chip dl ' + g[0].delivery}>🚚 {deliveryLabel(g[0].delivery)}</span>}
               <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
             <TypeGroups rows={g}>{(o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />

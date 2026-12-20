@@ -5,6 +5,7 @@ import { TYPES } from '@/lib/lenses';
 import { sb, arErr } from '@/lib/supabase';
 import { Check, X, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
+import { deliveryLabel } from '@/lib/delivery';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const CHIPS = [['all', 'الكل'], ['new', 'قيد المراجعة'], ['baghdad', 'بانتظار قرارك'], ['available', 'متوفر']];
 export default function History({ hist, f, setF, reload, setErr }) {
@@ -29,10 +30,12 @@ export default function History({ hist, f, setF, reload, setErr }) {
       return (<div className="card acc" key={b}>
         <button className="acc-h" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [b]: !isOpen })}>
           <span className="grow"><b>{new Date(g[0].created_at).toLocaleDateString('ar-IQ')}</b><span className="m"> · {new Date(g[0].created_at).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })} · {g.length} عدسة</span></span>
+          {g[0].delivery && <span className={'chip dl ' + g[0].delivery} title={deliveryLabel(g[0].delivery)}>🚚</span>}
           {cnt.map(([k, n]) => <span key={k} className={'chip ' + STATUS[k].cls}>{n}</span>)}
           <Chev className={'chev' + (isOpen ? ' up' : '')} />
         </button>
         {isOpen && <div className="acc-b">
+          {g[0].delivery && <p className="dl-line">🚚 {deliveryLabel(g[0].delivery)}</p>}
           {ask && <p className="note-bag">بعض العدسات ناقصة وتنطلب من بغداد. اضغط <b>تثبيت</b> حتى نطلب النقص من بغداد، أو <b>إلغاء</b>. إذا جزء منها متوفر، الإلغاء يشيل النقص فقط والمتوفر يبقى.</p>}
           <TypeGroups rows={g}>{(o) => (
             <li key={o.id} className={'item ' + STATUS[o.status].cls}>

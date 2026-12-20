@@ -64,18 +64,19 @@ export async function handle(req: Request, env: Env, f: typeof fetch = fetch): P
   let sent = 0, failed = 0, tokenCount = 0; const dead = new Set<string>(), errors = new Set<string>();   // errors: سبب فشل Firebase يظهر بنتيجة الدالة (net._http_response)
   for (const n of notes) {
     const q = n.target === 'admin' ? 'is_admin=eq.true' : n.target === 'shop' ? `shop_id=eq.${n.shop_id}` : 'is_admin=eq.false';
-    const tr = await rest(`push_tokens?${q}&select=token`);
+    let tr = await rest(`push_tokens?${q}&select=token,tone`);
+    if (tr.status === 400) tr = await rest(`push_tokens?${q}&select=token`);   // SQL قديم بدون عمود tone
     if (!tr.ok) { failed++; errors.add('tokens: ' + (await tr.text()).slice(0, 150)); continue; }
-    const tokens: string[] = (await tr.json()).map((t: { token: string }) => t.token);
-    tokenCount += tokens.length;
-    for (let i = 0; i < tokens.length; i += 50) {
-      await Promise.all(tokens.slice(i, i + 50).map(async (token) => {
+    const devices: { token: string; tone?: number }[] = await tr.json();
+    tokenCount += devices.length;
+    for (let i = 0; i < devices.length; i += 50) {
+      await Promise.all(devices.slice(i, i + 50).map(async ({ token, tone }) => {
         const r = await f(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
           method: 'POST', headers: { Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: { token,
             notification: { title: n.title, body: (n.body || '').slice(0, 500) },
             data: { id: String(n.id), open: OPEN[n.target] },
-            android: { priority: 'HIGH', notification: { channel_id: 'orders', sound: 'default', tag: 'n' + n.id } } } }),
+            android: { priority: 'HIGH', notification: { channel_id: tone ? `orders_t${tone}` : 'orders', sound: 'default', tag: 'n' + n.id } } } }),
         }).catch(() => null);
         if (r?.ok) { sent++; return; }
         failed++;

@@ -1,6 +1,6 @@
 {
   "appId": "com.anasoptics.orders",
-  "appName": "معرض أنس للبصريات",
+  "appName": "أنس للبصريات",
   "webDir": "out",
   "android": {
     "allowMixedContent": false,

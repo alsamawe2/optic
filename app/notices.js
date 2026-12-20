@@ -43,7 +43,7 @@ export function NoticeToggle({ on, onToggle, onRetry }) {   // تجربة الص
     <span className="grow"><b>{on ? 'الإشعارات شغّالة' : 'الإشعارات ملغاة'}</b><span className="m">{on ? 'صوت + إشعار موبايل' : 'بدون صوت وإشعار موبايل'}</span>
       {st && <span className={'ps ' + st[0]}>{st[1]}{ps.msg ? `: ${ps.msg}` : ''}</span>}
       {info && <span className="ver">{info.native ? 'تطبيق أندرويد' : 'متصفح'} · نسخة {info.version}{info.native ? ` · Firebase ${info.firebase ? 'مفعّل' : 'غير مفعّل'}` : ''}</span>}</span>
-    <span className="ntog-b">{on && <button className="sec" onClick={beep}>تجربة الصوت</button>}
+    <span className="ntog-b">{on && <button className="sec" onClick={() => beep()}>تجربة الصوت</button>}
       {st && ps.s !== 'web' && ps.s !== 'ok' && ps.s !== 'nobuild' && ps.s !== 'wait' && onRetry && <button className="sec" onClick={onRetry}>إعادة التسجيل</button>}
       <button className={on ? 'sec' : ''} onClick={onToggle}>{on ? 'إلغاء الإشعارات' : 'تشغيل الإشعارات'}</button></span></div>);
 }

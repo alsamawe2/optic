@@ -90,6 +90,10 @@ alter table orders add column if not exists admin_note text;
 alter table orders add column if not exists axis smallint;
 alter table orders drop constraint if exists orders_axis_chk;
 alter table orders add constraint orders_axis_chk check (axis between 0 and 180);
+-- طلب توصيل مباشر: daily = توصيل اليوم (مجاني)، second = التوصيل الثاني بعد العصر (3000 د.ع). null = بدون
+alter table orders add column if not exists delivery text;
+alter table orders drop constraint if exists orders_delivery_chk;
+alter table orders add constraint orders_delivery_chk check (delivery in ('daily','second'));
 alter table orders add column if not exists short_qty int not null default 0;
 alter table orders drop constraint if exists orders_short_chk;
 alter table orders add constraint orders_short_chk check (short_qty >= 0 and short_qty <= qty);
@@ -129,11 +133,11 @@ drop function if exists admin_list_orders(text,int,timestamptz);
 create function admin_list_orders(p_key text, p_days int default 30, p_since timestamptz default null)
 returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
               add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz, axis smallint, short_qty int,
-              updated_at timestamptz)
+              updated_at timestamptz, delivery text)
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
-  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at,o.delivery
     from orders o join shops s on s.id = o.shop_id
     where case when p_since is not null then o.updated_at > p_since - interval '1 minute'
                else p_days is null or o.created_at >= now() - make_interval(days => p_days) or o.status in ('new','baghdad') end
@@ -201,7 +205,9 @@ language sql immutable as $$
 create or replace function orders_notice_new() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into notices(target, title, body)
-  select 'admin', 'طلب جديد من ' || s.name, count(*) || ' سطر · ' || sum(n.qty) || ' عدسة'
+  select 'admin', 'طلب جديد من ' || s.name,
+         count(*) || ' سطر · ' || sum(n.qty) || ' عدسة' ||
+         coalesce(' · 🚚 ' || case max(n.delivery) when 'second' then 'توصيل بعد العصر (3000)' when 'daily' then 'توصيل اليوم' end, '')
     from nt n join shops s on s.id = n.shop_id group by s.name;
   return null;
 exception when others then return null;   -- فشل الإشعار ما يمنع حفظ الطلب
@@ -320,24 +326,31 @@ create table if not exists push_tokens(
   updated_at timestamptz default now());
 alter table push_tokens enable row level security;
 
-create or replace function save_push_token(p_token text, p_platform text) returns void
+-- نغمة التنبيه المختارة بالجهاز (1-5): السيرفر يرسل للقناة المناسبة (orders_t1 ... orders_t5)
+alter table push_tokens add column if not exists tone smallint not null default 1;
+alter table push_tokens drop constraint if exists push_tokens_tone_chk;
+alter table push_tokens add constraint push_tokens_tone_chk check (tone between 1 and 5);
+
+drop function if exists save_push_token(text,text);
+drop function if exists admin_save_push_token(text,text,text);
+create or replace function save_push_token(p_token text, p_platform text, p_tone int default 1) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not exists (select 1 from shops where id = auth.uid()) then raise exception 'سجّل دخول أولاً'; end if;
-  insert into push_tokens(token, shop_id, is_admin, platform) values (p_token, auth.uid(), false, left(p_platform, 20))
-  on conflict (token) do update set shop_id = excluded.shop_id, is_admin = false, platform = excluded.platform, updated_at = now();
+  insert into push_tokens(token, shop_id, is_admin, platform, tone) values (p_token, auth.uid(), false, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
+  on conflict (token) do update set shop_id = excluded.shop_id, is_admin = false, platform = excluded.platform, tone = excluded.tone, updated_at = now();
 end $$;
-create or replace function admin_save_push_token(p_key text, p_token text, p_platform text) returns void
+create or replace function admin_save_push_token(p_key text, p_token text, p_platform text, p_tone int default 1) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
-  insert into push_tokens(token, shop_id, is_admin, platform) values (p_token, null, true, left(p_platform, 20))
-  on conflict (token) do update set shop_id = null, is_admin = true, platform = excluded.platform, updated_at = now();
+  insert into push_tokens(token, shop_id, is_admin, platform, tone) values (p_token, null, true, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
+  on conflict (token) do update set shop_id = null, is_admin = true, platform = excluded.platform, tone = excluded.tone, updated_at = now();
 end $$;
 create or replace function drop_push_token(p_token text) returns void
 language sql security definer set search_path = public as $$ delete from push_tokens where token = p_token; $$;
-grant execute on function save_push_token(text,text) to authenticated;
-grant execute on function admin_save_push_token(text,text,text), drop_push_token(text) to anon, authenticated;
+grant execute on function save_push_token(text,text,int) to authenticated;
+grant execute on function admin_save_push_token(text,text,text,int), drop_push_token(text) to anon, authenticated;
 
 -- دالة push (Edge Function) تدخل بدور service_role: تحتاج صلاحيات صريحة على الجدولين (حجز الإشعار + قراءة وحذف التوكنات)
 do $$ begin

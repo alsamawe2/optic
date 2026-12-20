@@ -5,11 +5,12 @@ import { sb } from '@/lib/supabase';
 import { groupBatches } from '@/lib/status';
 import AdminOrders from './orders';
 import AdminShops from './shops';
-import { List, Store, Out, Bell, BellX } from '../icons';
+import { List, Store, Out, Bell, BellX, Gear } from '../icons';
 import { useBack } from '@/lib/back';
 import { beep } from '@/lib/beep';
-import { NoticeList, Broadcast, NoticeToggle } from '../notices';
-import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts } from '@/lib/push';
+import { NoticeList, Broadcast } from '../notices';
+import Settings from '../settings';
+import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushAdmin } from '@/lib/push';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 export default function Admin() {
@@ -20,7 +21,6 @@ export default function Admin() {
   const sig = useRef(null), upd = useRef(null), allRef = useRef(false);   // البصمة + آخر تعديل محمّل + كل السجل؟
   const [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0);   // null = جدول الإشعارات غير موجود (SQL قديم)
 
-  const savePush = (k) => (t) => sb.rpc('admin_save_push_token', { p_key: k, p_token: t, p_platform: 'android' });
   const out = useCallback(async () => { await unregisterPush(); try { sessionStorage.removeItem('ak'); } catch {} router.replace('/'); }, [router]);
   const call = useCallback(async (fn, args) => {
     const { error } = await sb.rpc(fn, { p_key: key, ...args });
@@ -64,7 +64,7 @@ export default function Admin() {
     let k = ''; try { k = sessionStorage.getItem('ak') || ''; setSound(alertsOn()); } catch {}
     if (!k) return router.replace('/');
     setKey(k); setSeenS(getSeen('admin'));
-    reload(k).then((r) => { if (r === 'bad') return out(); if (r === 'ok' && alertsOn()) registerPush(savePush(k)); });
+    reload(k).then((r) => { if (r === 'bad') return out(); if (r === 'ok' && alertsOn()) registerPush(savePushAdmin(k)); });
   }, []); // eslint-disable-line
   useEffect(() => {   // إشعار Firebase وصل والتطبيق مفتوح: حدّث فوراً. الضغط على الإشعار: افتح الطلبات
     const r = () => sync(), o = () => setTab('orders');
@@ -97,9 +97,9 @@ export default function Admin() {
     prevNote.current = maxId;
   }, [maxId]); // eslint-disable-line
   useEffect(() => { if (tab === 'notices' && maxId > seen) { setSeen('admin', maxId); setSeenS(maxId); } }, [tab, maxId, seen]);
-  useEffect(() => () => { document.title = 'معرض أنس للبصريات'; }, []);
+  useEffect(() => () => { document.title = 'أنس للبصريات'; }, []);
   // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
-  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePush(key)); } else unregisterPush(); };
+  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePushAdmin(key)); } else unregisterPush(); };
   useBack(tab !== 'orders', () => setTab('orders'));
   const sendAll = async (t, b) => { const ok = await call('admin_broadcast', { p_title: t, p_body: b }); if (ok) { sync(); toast('تم إرسال التبليغ لكل المحلات'); } return ok; };
   const delNotice = (n) => confirm('حذف هذا التبليغ؟') && call('admin_delete_notice', { p_id: n.id }).then((ok) => ok && sync());
@@ -107,7 +107,8 @@ export default function Admin() {
 
   return (<main style={{ maxWidth: 1000 }}>
     <div className="adm-top"><h1>لوحة الإدارة</h1>
-      <div className="icons"><button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'orders' : 'notices'); askWebNotify(); }}>
+      <div className="icons"><button className={'ib' + (tab === 'settings' ? ' on' : '')} title="الإعدادات" aria-label="الإعدادات" onClick={() => setTab(tab === 'settings' ? 'orders' : 'settings')}><Gear /></button>
+        <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'orders' : 'notices'); askWebNotify(); }}>
           <BellX off={!sound} />{unread > 0 && <i className="dot">{unread > 9 ? '9+' : unread}</i>}</button>
         <button className="ib" title="خروج" aria-label="خروج" onClick={out}><Out /></button></div></div>
     {shops && <>
@@ -124,8 +125,9 @@ export default function Admin() {
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
     {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={sync} f={of} setF={setOf} onAll={loadAll} />}
+    {shops && tab === 'settings' && <Settings role="admin" sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushAdmin(key))} save={savePushAdmin(key)} />}
     {shops && tab === 'notices' && <>
-      <NoticeToggle on={sound} onToggle={toggleSound} onRetry={() => registerPush(savePush(key))} />
+      <button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button>
       {notices === null ? <div className="card"><p className="m">الإشعارات تحتاج تشغيل ملف supabase/schema.sql الجديد بـ SQL Editor.</p></div> : <>
         <Broadcast onSend={sendAll} />
         <NoticeList items={notices} seen={seen} onDelete={delNotice} /></>}</>}
