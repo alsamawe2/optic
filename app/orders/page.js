@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Send, Check, List, Bell, BellX, Out, Trash, Truck, Gear } from '../icons';
-import { DELIVERY, deliveryLabel } from '@/lib/delivery';
+import { deliveryLabel } from '@/lib/delivery';
 import { NoticeList } from '../notices';
 import Settings from '../settings';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushShop } from '@/lib/push';
@@ -211,10 +211,7 @@ export default function Orders() {
         <TypeGroups rows={cart.map((o, i) => [o, i])} of={([o]) => o.type} className="rows plain">{([o, i]) =>
           <li key={i} className="srow"><Line o={{ ...o, add_pw: o.add }} /><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></li>}</TypeGroups></div>}
       {cart.length > 0 && <div className="card dlv">
-        <label className="chk"><input type="checkbox" checked={!!delivery} onChange={(e) => setDelivery(e.target.checked ? 'daily' : '')} /><Truck className="ic" /> طلب توصيل مباشر</label>
-        {delivery && <div className="seg big" role="group" aria-label="نوع التوصيل">{Object.entries(DELIVERY).map(([k, d]) =>
-          <button key={k} className={delivery === k ? 'on' : ''} onClick={() => setDelivery(k)}>{d.label}<small>{d.fee}</small></button>)}</div>}
-        {!delivery && <p className="m" style={{ margin: '4px 0 0' }}>التوصيل اليومي للمحلات مجاني. التوصيل الثاني بعد العصر 3000 د.ع.</p>}</div>}
+        <label className="chk"><input type="checkbox" checked={delivery === 'second'} onChange={(e) => setDelivery(e.target.checked ? 'second' : '')} /><Truck className="ic" /> طلب توصيل مباشر<small className="fee">بعد العصر · 3000 د.ع</small></label></div>}
       {cart.length > 0 && <div className="card"><label>ملاحظة على الطلب كله</label><input maxLength="120" placeholder="مثال: مستعجل" value={gnote} onChange={(e) => setGnote(e.target.value)} />
         {err && <p className="err">{err}</p>}
         <div className="mf"><button className="sendbtn" onClick={send} disabled={busy}><Send /> إرسال الطلب</button><button className="sec" onClick={copy}>نسخ القائمة</button></div>

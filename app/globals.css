@@ -233,3 +233,15 @@ button.tone.on{border-color:var(--p);background:color-mix(in srgb,var(--p) 8%,va
 .about a{color:var(--p)}.about .callb{display:inline-flex;align-items:center;gap:6px;font-weight:700;text-decoration:none}
 .credit{margin:8px 0 0;font-size:.68rem;line-height:1.7;color:var(--m);text-align:center}.credit a{color:inherit}
 button.linkbtn.setl{display:block;margin:6px auto;background:none;box-shadow:none;color:var(--p);font-weight:700;padding:6px 10px}
+.dlv .chk .fee{margin-inline-start:auto;font-weight:600;font-size:.75rem;color:var(--m)}
+/* الحسابات */
+.accsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;text-align:center}
+.accsum>div{background:color-mix(in srgb,var(--p) 8%,var(--c));border-radius:10px;padding:10px 6px;display:flex;flex-direction:column}
+.accsum b{font-size:1.35rem;color:var(--p);line-height:1.2}.accsum span{font-size:.75rem;color:var(--m)}
+.accsum.small{margin:8px 0;padding:0;border:0;background:none}
+button.accrow{width:100%;display:flex;align-items:center;gap:10px;text-align:start;background:none;color:var(--t);box-shadow:none;border-bottom:1px solid var(--b);border-radius:0;padding:10px 4px}
+li:last-child>button.accrow{border-bottom:0}
+.accrow .grow{display:flex;flex-direction:column;min-width:0}.accrow .m{font-size:.78rem}
+.accnum{font-size:.78rem;color:var(--m);text-align:end;line-height:1.45;white-space:nowrap}.accnum b{color:var(--t);font-size:.95rem}
+.accrow .chev.left{transform:rotate(90deg);flex:none;width:16px;height:16px;color:var(--m)}
+.sumv h4{margin:14px 0 4px;font-size:.9rem;color:var(--p)}

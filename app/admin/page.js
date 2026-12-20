@@ -5,7 +5,8 @@ import { sb } from '@/lib/supabase';
 import { groupBatches } from '@/lib/status';
 import AdminOrders from './orders';
 import AdminShops from './shops';
-import { List, Store, Out, Bell, BellX, Gear } from '../icons';
+import Accounts from './accounts';
+import { List, Store, Out, Bell, BellX, Gear, Ledger } from '../icons';
 import { useBack } from '@/lib/back';
 import { beep } from '@/lib/beep';
 import { NoticeList, Broadcast } from '../notices';
@@ -121,6 +122,7 @@ export default function Admin() {
       <div className="tabs">
         <button className={tab === 'orders' ? 'on' : ''} onClick={() => setTab('orders')}><List /> الطلبات{nNew > 0 && <i className="badge">{nNew}</i>}</button>
         <button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}><Store /> المحلات<i className="badge soft">{shops.length}</i></button>
+        <button className={tab === 'accounts' ? 'on' : ''} onClick={() => setTab('accounts')}><Ledger /> الحسابات</button>
       </div></>}
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
@@ -131,6 +133,7 @@ export default function Admin() {
       {notices === null ? <div className="card"><p className="m">الإشعارات تحتاج تشغيل ملف supabase/schema.sql الجديد بـ SQL Editor.</p></div> : <>
         <Broadcast onSend={sendAll} />
         <NoticeList items={notices} seen={seen} onDelete={delNotice} /></>}</>}
+    {shops && tab === 'accounts' && <Accounts adminKey={key} />}
     {shops && tab === 'shops' && <AdminShops shops={shops} rows={rows} call={call} reload={reload} adminKey={key} setE={setE} />}
   </main>);
 }

@@ -416,5 +416,50 @@ revoke all on function admin_ping(text), shop_ping() from public;
 grant execute on function admin_ping(text) to anon, authenticated;
 grant execute on function shop_ping() to authenticated;
 
+-- ===== الحسابات (للمدير): إجمالي كل محل + ملخص تفصيلي. p_from = بداية الفترة (null = كل السجل) ===== --
+-- العدسات الملغاة ما تنحسب ضمن «العدسات»، وتظهر لحالها. الطلب = دفعة (قائمة) المحل
+drop function if exists admin_accounts(text, timestamptz);
+create function admin_accounts(p_key text, p_from timestamptz default null)
+returns table(shop_id uuid, name text, whatsapp text, disabled boolean, orders bigint, lenses bigint, cancelled bigint, second_deliveries bigint, last_order timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk(p_key);
+  return query
+    select s.id, s.name, s.whatsapp, s.disabled,
+           count(distinct o.batch),
+           coalesce(sum(o.qty) filter (where o.status <> 'cancelled'), 0)::bigint,
+           coalesce(sum(o.qty) filter (where o.status = 'cancelled'), 0)::bigint,
+           count(distinct o.batch) filter (where o.delivery = 'second'),
+           max(o.created_at)
+      from shops s left join orders o on o.shop_id = s.id and (p_from is null or o.created_at >= p_from)
+     group by s.id order by 5 desc, 6 desc, s.name;
+end $$;
+
+drop function if exists admin_shop_summary(text, uuid, timestamptz);
+create function admin_shop_summary(p_key text, p_shop uuid, p_from timestamptz default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  perform _chk(p_key);
+  with o as (select * from orders where shop_id = p_shop and (p_from is null or created_at >= p_from))
+  select jsonb_build_object(
+    'orders',   (select count(distinct batch) from o),
+    'lenses',   coalesce((select sum(qty) from o where status <> 'cancelled'), 0),
+    'cancelled', coalesce((select sum(qty) from o where status = 'cancelled'), 0),
+    'second',   (select count(distinct batch) from o where delivery = 'second'),
+    'first_order', (select min(created_at) from o),
+    'last_order',  (select max(created_at) from o),
+    'by_type',  coalesce((select jsonb_agg(jsonb_build_object('type', type, 'lenses', q) order by q desc, type)
+                            from (select type, sum(qty) q from o where status <> 'cancelled' group by type) t), '[]'::jsonb),
+    'by_status', coalesce((select jsonb_object_agg(status, q) from (select status, sum(qty) q from o group by status) t), '{}'::jsonb),
+    'by_month', coalesce((select jsonb_agg(jsonb_build_object('month', m, 'orders', ord, 'lenses', l) order by m desc)
+                            from (select to_char(created_at at time zone 'Asia/Baghdad', 'YYYY-MM') m, count(distinct batch) ord,
+                                         coalesce(sum(qty) filter (where status <> 'cancelled'), 0) l from o group by 1) t), '[]'::jsonb)
+  ) into r;
+  return r;
+end $$;
+revoke all on function admin_accounts(text, timestamptz), admin_shop_summary(text, uuid, timestamptz) from public;
+grant execute on function admin_accounts(text, timestamptz), admin_shop_summary(text, uuid, timestamptz) to anon, authenticated;
+
 -- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
 notify pgrst, 'reload schema';
