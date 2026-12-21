@@ -226,7 +226,7 @@ create or replace function _notify_reviewed(p_batches uuid[]) returns void langu
         case when count(*) filter (where o.status = 'baghdad') > 0 then count(*) filter (where o.status = 'baghdad') || ' بغداد (تحتاج قرارك)' end,
         case when count(*) filter (where o.status = 'cancelled') > 0 then count(*) filter (where o.status = 'cancelled') || ' ملغاة' end),
       string_agg(case when o.status = 'cancelled' then 'ملغاة: ' || _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || coalesce(' — ' || o.admin_note, '') end, E'\n' order by o.id))
-  from orders o where o.batch = any(_review_done(p_batches))
+  from orders o where o.batch in (select unnest(_review_done(p_batches)))   -- تُحسب مرة وحدة (داخل any() كانت تنعاد لكل سطر)
   group by o.batch, o.shop_id;
 $$;
 
@@ -377,6 +377,7 @@ create or replace function _touch() returns trigger language plpgsql as $$ begin
 drop trigger if exists orders_touch on orders;
 create trigger orders_touch before insert or update on orders for each row execute function _touch();
 create index if not exists orders_shop_idx on orders(shop_id, id desc);
+create index if not exists orders_batch_idx on orders(batch);   -- مراجعة/تعديل الطلب تبحث بالدفعة
 create index if not exists orders_upd_idx on orders(updated_at);
 create index if not exists orders_created_idx on orders(created_at desc);
 -- عدّاد الحذف (حذف عدسات أو محل): يخلي اللوحة تعيد التحميل الكامل

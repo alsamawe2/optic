@@ -46,9 +46,6 @@ input:focus,select:focus{outline:2px solid var(--p);outline-offset:1px;border-co
 header.top{background:#dbe5ee;color:#10224a;animation:none;border-bottom:3px solid #2a9db5;box-shadow:0 4px 14px rgba(16,34,74,.18);padding:6px 12px;font-size:1.2rem}
 header.top img{display:block;animation:pop .6s both}
 .hero{color:#10224a}.hero img.logo{border-radius:50%;box-shadow:0 10px 30px rgba(16,34,74,.25);animation:float 3.5s ease-in-out infinite;max-width:60vw;height:auto}
-.hname{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
-.hname span{font-weight:800}
-.hname .hph{font-size:.72rem;font-weight:600;color:#2a7f94;text-decoration:none;letter-spacing:.4px;padding:2px 0}
 .hero p{color:var(--t)}
 
 /* ===== نموذج الطلب بالعرض ===== */
@@ -263,3 +260,6 @@ li:last-child>button.accrow{border-bottom:0}
 /* الأزرار والحقول بتباعد أسطر أقل حتى ما تكبر مع خط Cairo */
 button{line-height:1.45}input,select,textarea{line-height:1.5}
 .tile b,.chip,.badge,.stat span{line-height:1.4}
+/* مربع العدد: بحجمه الطبيعي (كان type=number وتغيّر لنص، فلازم ياخذ نفس التنسيق المضغوط) */
+.rxt input[aria-label="العدد"]{width:44px;min-width:0;padding:9px 0;text-align:center}
+.rxt input[aria-label="العدد"]::placeholder,.el input::placeholder{color:var(--m);opacity:.55}

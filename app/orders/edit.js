@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import Modal from '../modal';
 import Line, { TypeHead } from '../line';
 import { sb, arErr } from '@/lib/supabase';
-import { typeOf, byType, fmt, SPH, CYL, ADD, RANGE, valid, qtyErr, normDigits } from '@/lib/lenses';
+import { typeOf, byType, fmt, SPH, CYL, ADD, RANGE, valid, qtyErr, qtyVal, normDigits } from '@/lib/lenses';
 import { Trash, Truck } from '../icons';
 
 const opt = (v) => <option key={v} value={v}>{fmt(v)}</option>;
@@ -27,7 +27,7 @@ export default function EditOrder({ lines, onClose, onSaved }) {
       const qe = qtyErr(x.qty); if (qe) return setErr(`${t.label}: ${qe}`);
       let axis = null;
       if (t.hasAxis && x.cyl !== 0) { axis = Number(x.axis); if (x.axis === '' || !valid(axis, RANGE.axis)) return setErr(`${t.label}: اكتب المحور (AXIS) من 0 إلى 180`); }
-      const qty = parseInt(x.qty, 10);
+      const qty = qtyVal(x.qty);
       if (x.sph !== +o.sph || x.cyl !== +o.cyl || axis !== (o.axis ?? null) || x.add !== +o.add_pw || qty !== o.qty) out.push({ id: o.id, sph: x.sph, cyl: x.cyl, axis, add_pw: t.hasAdd ? x.add : 0, qty });
     }
     if (remaining === 0) return setErr('لازم يبقى سطر واحد على الأقل بالطلب');
@@ -51,7 +51,7 @@ export default function EditOrder({ lines, onClose, onSaved }) {
           <label>CYL<select value={x.cyl} disabled={x.del} onChange={(e) => set(o.id, { cyl: +e.target.value, ...(+e.target.value === 0 && { axis: '' }) })}>{CYL.map(opt)}</select></label>
           {t.hasAxis && <label>AXIS<input inputMode="numeric" aria-label="AXIS" value={x.axis} disabled={x.del || x.cyl === 0} placeholder={x.cyl === 0 ? '—' : '0-180'} onChange={(e) => set(o.id, { axis: normDigits(e.target.value) })} /></label>}
           {t.hasAdd && <label>ADD<select value={x.add} disabled={x.del} onChange={(e) => set(o.id, { add: +e.target.value })}>{ADD.map(opt)}</select></label>}
-          <label>العدد<input inputMode="numeric" aria-label="العدد" maxLength={3} value={x.qty} disabled={x.del} onFocus={(e) => e.target.select()} onChange={(e) => set(o.id, { qty: normDigits(e.target.value) })} /></label>
+          <label>العدد<input inputMode="numeric" aria-label="العدد" maxLength={3} placeholder="1" value={x.qty} disabled={x.del} onFocus={(e) => e.target.select()} onChange={(e) => set(o.id, { qty: normDigits(e.target.value) })} /></label>
           <button type="button" className="ib sm-ib danger" aria-label={x.del ? 'تراجع عن الحذف' : 'حذف العدسة'} title={x.del ? 'تراجع' : 'حذف'} onClick={() => set(o.id, { del: !x.del })}>{x.del ? '↺' : <Trash />}</button>
         </div>);
       })}</div>))}

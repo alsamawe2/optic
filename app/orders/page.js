@@ -15,7 +15,7 @@ import { beep } from '@/lib/beep';
 import { sb, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
 import { useBack } from '@/lib/back';
-import { TILES, RANGE, SPH, CYL, ADD, fmt, rxText, typeOf, tileOfType, valid, qtyErr, normDigits } from '@/lib/lenses';
+import { TILES, RANGE, SPH, CYL, ADD, fmt, rxText, typeOf, tileOfType, valid, qtyErr, qtyVal, normDigits } from '@/lib/lenses';
 // سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
 const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye == null || o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
   && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && (t.hasAxis && o.cyl !== 0 ? valid(o.axis, RANGE.axis) : o.axis == null)
@@ -104,7 +104,7 @@ export default function Orders() {
     if (qe) { setErr(qe); qtyRef.current?.focus(); return; }
     const axis = needAxis ? Number(rx.axis) : null;
     if (needAxis && (rx.axis === '' || !valid(axis, RANGE.axis))) return setErr('اكتب المحور (AXIS) من 0 إلى 180');
-    const item = { type: dbType, sph: rx.sph, cyl: rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: parseInt(rx.qty, 10), note };
+    const item = { type: dbType, sph: rx.sph, cyl: rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: qtyVal(rx.qty), note };
     setErr(''); setCart([...cart, item]); setNote(''); toast('أُضيفت العدسة للقائمة');
     setRx(rx0());   // تصفير الدرجات والعدد للعدسة الجاية
   };
@@ -190,7 +190,7 @@ export default function Orders() {
           {t.hasAxis && <td><input aria-label="AXIS" type="number" inputMode="numeric" min="0" max="180" placeholder={needAxis ? '0-180' : '—'} disabled={!needAxis}
             value={rx.axis} onChange={(x) => setR({ axis: x.target.value === '' ? '' : String(Math.min(180, Math.max(0, parseInt(x.target.value) || 0))) })} /></td>}
           {t.hasAdd && <td><select aria-label="ADD" value={rx.add} onChange={(x) => setR({ add: +x.target.value })}>{ADD.map(num)}</select></td>}
-          <td><input ref={qtyRef} aria-label="العدد" inputMode="numeric" pattern="[0-9]*" maxLength={3} autoComplete="off" value={rx.qty} onFocus={(e) => e.target.select()} onChange={(x) => { setR({ qty: normDigits(x.target.value) }); setErr(''); }} /></td>
+          <td><input ref={qtyRef} aria-label="العدد" inputMode="numeric" pattern="[0-9]*" maxLength={3} autoComplete="off" placeholder="1" value={rx.qty} onFocus={(e) => e.target.select()} onChange={(x) => { setR({ qty: normDigits(x.target.value) }); setErr(''); }} /></td>
         </tr></tbody></table>
         {t.hasAxis && <p className="m" style={{ margin: '4px 6px 0' }}>المحور (AXIS) يُكتب فقط إذا CYL مو صفر.</p>}</div>
       <div className="card"><input maxLength="120" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
