@@ -6,10 +6,11 @@ import { Search, Ban, Trash, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
 import { deliveryLabel } from '@/lib/delivery';
 import Modal from '../modal';
+const ver = (o) => (o.updated_at ? { p_ver: o.updated_at } : {});   // آخر تحديث شافته الواجهة: السيرفر يرفض إذا تغيّر السطر بعدها
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
+export default function AdminOrders({ rows, call, reload, f, setF, onAll, isAdmin = true }) {
   const [open, setOpen] = useState({}), [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
-  const act = async (fn, args) => { if (await call(fn, args)) reload(); };
+  const act = async (fn, args) => { if (await call(fn, args)) reload(); else reload(); };   // حتى لو فشل (مثلاً السطر تغيّر) نحدّث العرض
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase(), d = s.replace(/\D/g, '');
@@ -56,20 +57,20 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
           <div className="m">واتساب: <a dir="ltr" href={`https://wa.me/${sh.wa}`} target="_blank" rel="noreferrer">{sh.wa}</a></div>
           {sh.batches.map((g) => (<div key={g[0].batch}>
             <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>{g[0].delivery && <span className={'chip dl ' + g[0].delivery}>🚚 {deliveryLabel(g[0].delivery)}</span>}
-              <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
+              {isAdmin && <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button>}</div>
             <TypeGroups rows={sortLenses(g)}>{(o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />
               <div className="side">
                 {['new', 'available', 'baghdad'].includes(o.status)
                   ? <div className="seg" role="group" aria-label="التوفر">
-                      <button className={o.status === 'available' ? 'on ok' : ''} onClick={() => o.status !== 'available' && act('admin_set_order_status', { p_ids: [o.id], p_status: 'available' })}>متوفر</button>
-                      <button className={o.status === 'baghdad' ? 'on bag' : ''} onClick={() => o.status !== 'baghdad' && act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad' })}>بغداد</button></div>
+                      <button className={o.status === 'available' ? 'on ok' : ''} onClick={() => o.status !== 'available' && act('admin_set_order_status', { p_ids: [o.id], p_status: 'available', ...ver(o) })}>متوفر</button>
+                      <button className={o.status === 'baghdad' ? 'on bag' : ''} onClick={() => o.status !== 'baghdad' && act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad', ...ver(o) })}>بغداد</button></div>
                   : null}
-                {o.status === 'baghdad' && <ShortEdit key={o.short_qty} o={o} onSave={(n) => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad', p_short: n })} />}
+                {o.status === 'baghdad' && <ShortEdit key={o.short_qty} o={o} onSave={(n) => act('admin_set_order_status', { p_ids: [o.id], p_status: 'baghdad', p_short: n, ...ver(o) })} />}
                 {!['new', 'available', 'baghdad'].includes(o.status) && <span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>}
                 <div className="acts">
                   {o.status !== 'cancelled' && <button className="ib sm-ib" title="إلغاء مع ملاحظة" aria-label="إلغاء" onClick={() => setCancel(o)}><Ban /></button>}
-                  <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button></div>
+                  {isAdmin && <button className="ib sm-ib danger" title="حذف" aria-label="حذف" onClick={() => delIds([o.id], 'هذه العدسة')}><Trash /></button>}</div>
               </div>
             </li>)}</TypeGroups></div>))}
         </div>}

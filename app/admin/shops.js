@@ -9,7 +9,7 @@ import { deliveryLabel } from '@/lib/delivery';
 import Modal from '../modal';
 const fmtDate = (d) => new Date(d).toLocaleDateString('ar-IQ');
 
-export default function AdminShops({ shops, rows, call, reload, setE }) {
+export default function AdminShops({ shops, rows, call, reload, setE, isAdmin = true }) {
   const [q, setQ] = useState(''), [flt, setFlt] = useState('all'), [add, setAdd] = useState(false), [edit, setEdit] = useState(null), [info, setInfo] = useState(null);
   const stats = useMemo(() => {
     const m = {}; groupBatches(rows).forEach((g) => { const id = g[0].shop_id; (m[id] ||= { n: 0, last: g[0].created_at }).n++; });
@@ -40,8 +40,8 @@ export default function AdminShops({ shops, rows, call, reload, setE }) {
           <div className="icons">
             <button className="ib" title="تفاصيل" aria-label="تفاصيل" onClick={() => setInfo(s)}><Info /></button>
             <button className="ib" title="تعديل" aria-label="تعديل" onClick={() => setEdit(s)}><Edit /></button>
-            <button className="ib" title={s.disabled ? 'تفعيل' : 'تعطيل'} aria-label="تعطيل" onClick={() => toggle(s)}>{s.disabled ? <Play /> : <Ban />}</button>
-            <button className="ib danger" title="حذف" aria-label="حذف" onClick={() => del(s)}><Trash /></button></div>
+            {isAdmin && <button className="ib" title={s.disabled ? 'تفعيل' : 'تعطيل'} aria-label="تعطيل" onClick={() => toggle(s)}>{s.disabled ? <Play /> : <Ban />}</button>}
+            {isAdmin && <button className="ib danger" title="حذف" aria-label="حذف" onClick={() => del(s)}><Trash /></button>}</div>
         </li>); })}
     </ul></div>
     {add && <AddModal onClose={() => setAdd(false)} onDone={() => { setAdd(false); reload(); }} call={call} setE={setE} />}

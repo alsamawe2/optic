@@ -7,6 +7,7 @@ import { deliveryLabel } from '@/lib/delivery';
 import { NoticeList } from '../notices';
 import Settings from '../settings';
 import Confirm from '../confirm';
+import { startPoll } from '@/lib/poll';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushShop } from '@/lib/push';
 import History from './history';
 import Line, { TypeGroups } from '../line';
@@ -39,12 +40,13 @@ export default function Orders() {
   // تقليل الاستهلاك: كل 20 ثانية سؤال صغير (shop_ping = بصمة الطلبات|الإشعارات)، والتحميل فقط للي تغيّر
   const sig = useRef(null);
   const load = async () => {   // تحميل كامل (أول مرة وبعد أي إجراء)
-    const { data } = await sb.rpc('shop_ping'); sig.current = data ? data.split('|') : null;   // البصمة قبل البيانات حتى ما يفوتنا تغيير
+    const { data } = await sb.rpc('shop_ping'); sig.current = typeof data === 'string' ? data.split('|') : null;   // البصمة قبل البيانات حتى ما يفوتنا تغيير
     loadNotices(); return loadOrders();
   };
   const sync = async () => {
     const { data, error } = await sb.rpc('shop_ping');
-    if (error || !data) return load();   // SQL قديم أو انقطاع: مثل قبل
+    if (error) { if (error.code === 'PGRST202') return load(); throw error; }   // SQL قديم: تحميل كامل. انقطاع/مهلة: الاستطلاع يتراجع تدريجياً
+    if (typeof data !== 'string') return load();
     const c = data.split('|'), p = sig.current; sig.current = c;
     setNet((v) => (v === false ? true : v));
     if (!p || c[0] !== p[0]) loadOrders();
@@ -60,9 +62,7 @@ export default function Orders() {
     .then(({ data, error }) => { setNet(!error || (error.code ? error.message : false)); if (error) return; setHist(data || []); setLoaded(true); });
   useEffect(() => {
     if (!shop) return; load();
-    const t = setInterval(sync, 20000), v = () => !document.hidden && sync();   // رجع للتطبيق: تحقق فوراً
-    document.addEventListener('visibilitychange', v);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
+    return startPoll(sync, 20000);   // ما يتراكم، تأخير عشوائي، وتراجع عند الفشل، ويتحقق فوراً لما ترجع للتطبيق
   }, [shop]); // eslint-disable-line
   useEffect(() => {   // تسجيل الجهاز لإشعارات Firebase + فتح التبويب المناسب عند الضغط على الإشعار
     if (!shop) return;

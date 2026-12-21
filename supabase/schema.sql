@@ -1,8 +1,16 @@
 -- شغّله مرة وحدة: Supabase → SQL Editor → New query → الصق → Run
 create table if not exists app_config(key text primary key, value text not null);
 alter table app_config enable row level security;          -- بدون policies = ممنوع من المتصفح
-insert into app_config values('admin_key','CHANGE_ME') on conflict do nothing;
--- بعدها غيّر مفتاح الأدمن:  update app_config set value='مفتاحك-السري' where key='admin_key';
+-- مفتاح المدير يتخزن مشفّر (bcrypt) باسم admin_key_hash. إذا عندك مفتاح قديم بنص صريح ينتقل تلقائياً هنا ويتحذف النص
+do $$ declare k text; begin
+  select value into k from app_config where key = 'admin_key';
+  if k is not null and k <> 'CHANGE_ME' and not exists (select 1 from app_config where key = 'admin_key_hash') then
+    insert into app_config values ('admin_key_hash', extensions.crypt(k, extensions.gen_salt('bf', 10)));
+  end if;
+  delete from app_config where key = 'admin_key';
+end $$;
+-- تثبيت جديد؟ اضبط المفتاح مرة وحدة (16 حرف عشوائي أو أكثر)، أو غيّره بعدين من الإعدادات بلوحة الإدارة:
+--   insert into app_config values ('admin_key_hash', extensions.crypt('مفتاحك-الطويل', extensions.gen_salt('bf', 10))) on conflict (key) do update set value = excluded.value;
 
 create table if not exists shops(
   id uuid primary key references auth.users on delete cascade,
@@ -23,13 +31,77 @@ create policy "own orders read" on orders for select to authenticated using (sho
 drop policy if exists "own orders add" on orders;
 create policy "own orders add" on orders for insert to authenticated with check (shop_id = auth.uid());
 
--- دوال الأدمن (تتحقق من المفتاح داخل قاعدة البيانات)
-create or replace function _chk(p_key text) returns void language plpgsql security definer set search_path = public as $$
+-- ===== دخول الإدارة: جلسات مؤقتة + رتبتان (مدير / مشرف) + قفل المحاولات الخاطئة =====
+-- المفتاح ما يرجع يمشي مع كل طلب: admin_login يبدّله بتوكن مؤقت (12 ساعة، يتمدد مع الاستخدام) تنخزن بصمته فقط.
+-- المدير: كل الصلاحيات. المشرف: متابعة الطلبات وإضافة/تعديل المحلات والطلبات فقط (بدون الحسابات، حذف/تعطيل المحل، حذف الطلبات، التبليغات، الإعدادات)
+create table if not exists staff(
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(trim(name)) between 1 and 60),
+  key_hash text not null, created_at timestamptz not null default now());
+create table if not exists admin_sessions(
+  h text primary key, role text not null check (role in ('admin','supervisor')), who text, sid uuid, exp timestamptz not null);
+create table if not exists admin_fail(id bigserial primary key, ip text not null, at timestamptz not null default now());
+alter table staff enable row level security; alter table admin_sessions enable row level security; alter table admin_fail enable row level security;
+create index if not exists admin_fail_ip_idx on admin_fail(ip, at);
+create index if not exists admin_sessions_exp_idx on admin_sessions(exp);
+
+create or replace function _ip() returns text language sql stable set search_path = public as $$
+  select coalesce(nullif(current_setting('request.headers', true), '')::json->>'cf-connecting-ip',
+                  nullif(split_part(coalesce(nullif(current_setting('request.headers', true), '')::json->>'x-forwarded-for', ''), ',', 1), ''), '?') $$;
+
+create or replace function admin_login(p_key text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_ip text := _ip(); h text; t text; r record; v_role text; v_who text; v_sid uuid;
 begin
-  if p_key is null or p_key = 'CHANGE_ME' or p_key <> (select value from app_config where key='admin_key') then
-    raise exception 'مفتاح الأدمن غلط'; end if;
+  delete from admin_sessions where exp < now();
+  delete from admin_fail where at < now() - interval '1 day';
+  if (select count(*) from admin_fail where admin_fail.ip = v_ip and at > now() - interval '15 minutes') >= 8 then
+    raise exception 'محاولات خاطئة كثيرة. انتظر 15 دقيقة وحاول مرة ثانية';
+  end if;
+  -- ما نفرض حد أدنى للطول هنا (حتى مفتاح قديم قصير يظل يشتغل بعد الترقية)؛ الحد الأدنى يُفرض عند تعيين مفتاح جديد
+  if p_key is null or length(p_key) = 0 or length(p_key) > 200 then insert into admin_fail(ip) values (v_ip); return null; end if;
+  select value into h from app_config where key = 'admin_key_hash';
+  if h is not null and crypt(p_key, h) = h then v_role := 'admin'; v_who := 'المدير';
+  else
+    for r in select id, name, key_hash from staff loop
+      if crypt(p_key, r.key_hash) = r.key_hash then v_role := 'supervisor'; v_who := r.name; v_sid := r.id; exit; end if;
+    end loop;
+  end if;
+  if v_role is null then insert into admin_fail(ip) values (v_ip); return null; end if;   -- return مو raise: حتى تنحفظ المحاولة الخاطئة
+  delete from admin_fail where admin_fail.ip = v_ip;
+  t := encode(gen_random_bytes(24), 'hex');
+  insert into admin_sessions(h, role, who, sid, exp) values (encode(digest(t, 'sha256'), 'hex'), v_role, v_who, v_sid, now() + interval '12 hours');
+  return jsonb_build_object('t', t, 'r', v_role, 'n', v_who);
 end $$;
-revoke all on function _chk(text) from public, anon, authenticated;
+
+-- فحص الجلسة. _chk = أي موظف (مدير أو مشرف). _chk_admin = المدير فقط
+create or replace function _chk(p_key text) returns void language plpgsql security definer set search_path = public, extensions as $$
+declare s record; hh text := encode(digest(coalesce(p_key, ''), 'sha256'), 'hex');
+begin
+  select role, exp into s from admin_sessions where h = hh and exp > now();
+  if not found then raise exception 'مفتاح الأدمن غلط أو انتهت الجلسة'; end if;
+  if s.exp < now() + interval '11 hours' then update admin_sessions set exp = now() + interval '12 hours' where h = hh; end if;
+end $$;
+create or replace function _chk_admin(p_key text) returns void language plpgsql security definer set search_path = public, extensions as $$
+declare s record; hh text := encode(digest(coalesce(p_key, ''), 'sha256'), 'hex');
+begin
+  select role, exp into s from admin_sessions where h = hh and exp > now();
+  if not found then raise exception 'مفتاح الأدمن غلط أو انتهت الجلسة'; end if;
+  if s.role <> 'admin' then raise exception 'هذا الإجراء للمدير فقط'; end if;
+  if s.exp < now() + interval '11 hours' then update admin_sessions set exp = now() + interval '12 hours' where h = hh; end if;
+end $$;
+create or replace function admin_me(p_key text) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare s record;
+begin
+  select role, who into s from admin_sessions where h = encode(digest(coalesce(p_key, ''), 'sha256'), 'hex') and exp > now();
+  if not found then raise exception 'مفتاح الأدمن غلط أو انتهت الجلسة'; end if;
+  return jsonb_build_object('r', s.role, 'n', s.who)
+    || case when s.role = 'admin' then jsonb_build_object('approve', coalesce((select value from app_config where key = 'approve_new'), '0') = '1') else '{}'::jsonb end;
+end $$;
+create or replace function admin_logout(p_key text) returns void language sql security definer set search_path = public, extensions as $$
+  delete from admin_sessions where h = encode(digest(coalesce(p_key, ''), 'sha256'), 'hex'); $$;
+revoke all on function _ip(), _chk(text), _chk_admin(text) from public, anon, authenticated;
+grant execute on function admin_login(text), admin_me(text), admin_logout(text) to anon, authenticated;
 
 create or replace function admin_add_shop(p_key text, p_id uuid, p_name text, p_whatsapp text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -52,7 +124,7 @@ create policy "self register" on shops for insert to authenticated
 -- حذف وتعديل محل (أدمن)
 create or replace function admin_delete_shop(p_key text, p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); delete from auth.users where id = p_id; end $$;   -- يحذف المحل وطلباته تلقائياً
+begin perform _chk_admin(p_key); delete from auth.users where id = p_id; end $$;   -- يحذف المحل وطلباته تلقائياً
 
 create or replace function admin_update_shop(p_key text, p_id uuid, p_name text, p_whatsapp text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -70,8 +142,11 @@ grant execute on function admin_delete_shop(text,uuid), admin_update_shop(text,u
 
 -- صلاحيات الجداول للمستخدمين المسجلين (RLS يقيّد كل محل على بياناته)
 grant usage on schema public to anon, authenticated;
-grant select, insert on shops to authenticated;
-grant select, insert on orders to authenticated;
+-- المحل يكدر يدخل بس الأعمدة اللي تخصه (المعرّف والتاريخ والحالة تتحدد بالسيرفر)
+revoke insert on shops from authenticated; revoke insert on orders from authenticated;
+grant select on shops to authenticated; grant select on orders to authenticated;
+grant insert (id, name, whatsapp) on shops to authenticated;
+-- (صلاحية إدخال أعمدة الطلبات تنعطى تحت بعد ما تنضاف كل الأعمدة)
 grant usage, select on sequence orders_id_seq to authenticated;
 
 -- ===== مراجعة الطلبات: متوفر / غير متوفر (طلب بغداد) / تثبيت ===== --
@@ -138,20 +213,27 @@ returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
+  -- التحميل الكامل: كل العدسات اللي تنتظر قرار (جديدة/بغداد) بدون أي حد + آخر p_days يوم من الباقي (حد أقصى 3000 سطر).
+  -- التحديث التدريجي (p_since): كل السطور اللي تغيّرت.
   return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at,o.delivery,o.edited_at
-    from orders o join shops s on s.id = o.shop_id
-    where case when p_since is not null then o.updated_at > p_since - interval '1 minute'
-               else p_days is null or o.created_at >= now() - make_interval(days => p_days) or o.status in ('new','baghdad') end
-    order by o.created_at desc, o.id limit 5000;
+    from (
+      select * from orders where p_since is not null and orders.updated_at > p_since - interval '1 minute'
+      union all
+      select * from orders where p_since is null and orders.status in ('new','baghdad')
+      union all
+      (select * from orders where p_since is null and orders.status not in ('new','baghdad') and (p_days is null or orders.created_at >= now() - make_interval(days => p_days))
+        order by orders.created_at desc limit 3000)
+    ) o join shops s on s.id = o.shop_id
+    order by o.created_at desc, o.id;
 end $$;
 
 create or replace function admin_set_shop_disabled(p_key text, p_id uuid, p_disabled boolean) returns void
 language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); update shops set disabled = p_disabled where id = p_id; end $$;
+begin perform _chk_admin(p_key); update shops set disabled = p_disabled where id = p_id; end $$;
 
 create or replace function admin_delete_orders(p_key text, p_ids bigint[]) returns void
 language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); delete from orders where id = any(p_ids); end $$;
+begin perform _chk_admin(p_key); delete from orders where id = any(p_ids); end $$;
 
 grant execute on function admin_list_shops(text), admin_list_orders(text,int,timestamptz), admin_set_shop_disabled(text,uuid,boolean),
   admin_delete_orders(text,bigint[]) to anon, authenticated;
@@ -202,7 +284,9 @@ begin
   select 'admin', 'طلب جديد من ' || s.name,
          count(*) || ' سطر · ' || sum(n.qty) || ' عدسة' ||
          coalesce(' · 🚚 ' || case max(n.delivery) when 'second' then 'توصيل بعد العصر (3000)' when 'daily' then 'توصيل اليوم' end, '')
-    from nt n join shops s on s.id = n.shop_id group by s.name;
+    from nt n join shops s on s.id = n.shop_id group by s.name
+   having not exists (select 1 from notices x where x.target = 'admin' and x.title = 'طلب جديد من ' || s.name and x.created_at > now() - interval '30 seconds');   -- يمنع الإغراق
+  if random() < 0.02 then delete from notices where created_at < now() - interval '90 days'; end if;   -- تنظيف: أقدم من 90 يوم
   return null;
 exception when others then return null;   -- فشل الإشعار ما يمنع حفظ الطلب
 end $$;
@@ -232,12 +316,18 @@ $$;
 
 -- متوفر / بغداد لكل سطر. p_short = النقص (كم عدسة ناقصة، الباقي متوفر). بدونه = السطر كله ناقص
 drop function if exists admin_set_order_status(text, bigint[], text);
-create or replace function admin_set_order_status(p_key text, p_ids bigint[], p_status text, p_short int default null) returns void
+drop function if exists admin_set_order_status(text, bigint[], text, int);
+create or replace function admin_set_order_status(p_key text, p_ids bigint[], p_status text, p_short int default null, p_ver timestamptz default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare b uuid[]; nb bigint[];
 begin
   perform _chk(p_key);
   if p_status not in ('available','baghdad') then raise exception 'حالة غير صحيحة'; end if;
+  perform 1 from orders where id = any(p_ids) order by id for update;   -- قفل مرتب: يمنع تكرار الإشعار عند ضغطتين متزامنتين ويمنع التشابك
+  -- p_ver = وقت آخر تحديث شافته الواجهة: إذا تغيّر السطر بعدها (مثلاً المحل عدّله) نرفض حتى ما توافق على بيانات قديمة
+  if p_ver is not null and exists (select 1 from orders where id = any(p_ids) and updated_at > p_ver + interval '1 second') then
+    raise exception 'تغيّرت العدسة قبل شوي (المحل عدّلها). حدّث الصفحة وراجعها من جديد';
+  end if;
   select array_agg(distinct batch) into b from orders where id = any(p_ids) and status = 'new';
   -- سطر تحوّل لبغداد بعد ما اكتملت مراجعة قائمته (مو أثناء المراجعة): إشعار واحد لكل طلب
   select array_agg(o.id) into nb from orders o where o.id = any(p_ids) and o.status = 'available' and p_status = 'baghdad'
@@ -258,6 +348,7 @@ language plpgsql security definer set search_path = public as $$
 declare b uuid[]; done uuid[]; n text := nullif(left(trim(coalesce(p_note,'')), 200), '');
 begin
   perform _chk(p_key);
+  perform 1 from orders where id = any(p_ids) order by id for update;
   select array_agg(distinct batch) into b from orders where id = any(p_ids) and status = 'new';
   update orders set status = 'cancelled', admin_note = n, updated_at = now()
    where id = any(p_ids) and status in ('new','available','baghdad','confirmed');
@@ -294,7 +385,7 @@ end $$;
 create or replace function admin_broadcast(p_key text, p_title text, p_body text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  perform _chk(p_key);
+  perform _chk_admin(p_key);
   if length(trim(coalesce(p_title,''))) = 0 then raise exception 'اكتب عنوان التبليغ'; end if;
   insert into notices(target, title, body) values ('all', left(trim(p_title), 120), nullif(left(trim(coalesce(p_body,'')), 1000), ''));
 end $$;
@@ -304,10 +395,11 @@ language plpgsql security definer set search_path = public as $$
 begin perform _chk(p_key); return query select * from notices where target in ('admin','all') order by id desc limit 100; end $$;
 create or replace function admin_delete_notice(p_key text, p_id bigint) returns void
 language plpgsql security definer set search_path = public as $$
-begin perform _chk(p_key); delete from notices where id = p_id and target in ('admin','all'); end $$;
+begin perform _chk_admin(p_key); delete from notices where id = p_id and target in ('admin','all'); end $$;
 
-grant execute on function admin_set_order_status(text,bigint[],text,int), admin_cancel_orders(text,bigint[],text),
+grant execute on function admin_set_order_status(text,bigint[],text,int,timestamptz), admin_cancel_orders(text,bigint[],text),
   admin_broadcast(text,text,text), admin_list_notices(text), admin_delete_notice(text,bigint) to anon, authenticated;
+revoke execute on function shop_answer_order(bigint,boolean) from public, anon;
 grant execute on function shop_answer_order(bigint,boolean) to authenticated;
 revoke all on function _notify_reviewed(uuid[]), _review_done(uuid[]) from public, anon, authenticated;
 
@@ -331,6 +423,7 @@ create or replace function save_push_token(p_token text, p_platform text, p_tone
 language plpgsql security definer set search_path = public as $$
 begin
   if not exists (select 1 from shops where id = auth.uid()) then raise exception 'سجّل دخول أولاً'; end if;
+  if p_token is null or length(p_token) not between 20 and 4096 or p_token !~ '^[A-Za-z0-9:_.-]+$' then raise exception 'توكن الجهاز غير صالح'; end if;
   insert into push_tokens(token, shop_id, is_admin, platform, tone) values (p_token, auth.uid(), false, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
   on conflict (token) do update set shop_id = excluded.shop_id, is_admin = false, platform = excluded.platform, tone = excluded.tone, updated_at = now();
 end $$;
@@ -338,11 +431,13 @@ create or replace function admin_save_push_token(p_key text, p_token text, p_pla
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
+  if p_token is null or length(p_token) not between 20 and 4096 or p_token !~ '^[A-Za-z0-9:_.-]+$' then raise exception 'توكن الجهاز غير صالح'; end if;
   insert into push_tokens(token, shop_id, is_admin, platform, tone) values (p_token, null, true, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
   on conflict (token) do update set shop_id = null, is_admin = true, platform = excluded.platform, tone = excluded.tone, updated_at = now();
 end $$;
 create or replace function drop_push_token(p_token text) returns void
 language sql security definer set search_path = public as $$ delete from push_tokens where token = p_token; $$;
+revoke execute on function save_push_token(text,text,int) from public, anon;
 grant execute on function save_push_token(text,text,int) to authenticated;
 grant execute on function admin_save_push_token(text,text,text,int), drop_push_token(text) to anon, authenticated;
 
@@ -357,14 +452,17 @@ exception when undefined_object then null; end $$;
 do $$ begin create extension if not exists pg_net with schema extensions;
 exception when others then raise notice 'pg_net غير متوفر: إشعارات الموبايل متوقفة (الإشعارات داخل التطبيق تشتغل)'; end $$;
 insert into app_config values ('push_url', 'https://cjlldaxivdigaracqeel.supabase.co/functions/v1/push') on conflict (key) do nothing;
+-- سر مشترك بين القاعدة ودالة push (الدالة ترفض أي استدعاء بدونه). انسخ قيمته لسر الدالة PUSH_SECRET: select value from app_config where key='push_secret';
+insert into app_config values ('push_secret', encode(extensions.gen_random_bytes(24), 'hex')) on conflict (key) do nothing;
 create or replace function notices_push() returns trigger language plpgsql security definer set search_path = public as $$
-declare u text; ids jsonb;
+declare u text; ids jsonb; sec text;
 begin
   select value into u from app_config where key = 'push_url';
+  select value into sec from app_config where key = 'push_secret';
   if u is null or not exists (select 1 from pg_extension where extname = 'pg_net') then return null; end if;
   select jsonb_agg(id) into ids from nn;
   execute 'select net.http_post(url := $1, body := $2, headers := $3)'
-    using u, jsonb_build_object('ids', ids), '{"Content-Type":"application/json"}'::jsonb;
+    using u, jsonb_build_object('ids', ids), jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', coalesce(sec, ''));
   return null;
 exception when others then return null;
 end $$;
@@ -379,6 +477,12 @@ create trigger orders_touch before insert or update on orders for each row execu
 create index if not exists orders_shop_idx on orders(shop_id, id desc);
 create index if not exists orders_batch_idx on orders(batch);   -- مراجعة/تعديل الطلب تبحث بالدفعة
 create index if not exists orders_upd_idx on orders(updated_at);
+create index if not exists orders_shop_upd_idx on orders(shop_id, updated_at desc);
+create index if not exists orders_shop_created_idx on orders(shop_id, created_at desc);
+create index if not exists orders_pending_idx on orders(created_at desc) where status in ('new','baghdad');
+create index if not exists notices_all_idx on notices(id desc) where target = 'all';
+create index if not exists notices_staff_idx on notices(id desc) where target in ('admin','all');
+create index if not exists notices_created_idx on notices(created_at);
 create index if not exists orders_created_idx on orders(created_at desc);
 -- عدّاد الحذف (حذف عدسات أو محل): يخلي اللوحة تعيد التحميل الكامل
 create table if not exists rev(k text primary key, v bigint not null default 0);
@@ -397,15 +501,16 @@ begin
   return concat_ws('|',
     coalesce((select max(updated_at) from orders)::text, '-'),
     (select v from rev where k = 'orders_del')::text,
-    (select count(*) || ':' || coalesce(max(id), 0) from notices where target in ('admin','all')),
+    coalesce((select max(id) from notices where target in ('admin','all')), 0) || ':' || (select count(*) from (select 1 from notices where target in ('admin','all') order by id desc limit 100) q),
     (select count(*) || ':' || coalesce(max(created_at)::text, '-') from shops));
 end $$;
 -- بصمة المحل: طلباته | إشعاراته
+-- (الحذف يُكتشف من عدّاد rev العام، فما نحتاج count(*) على كل طلبات المحل)
 create or replace function shop_ping() returns text
 language sql security definer set search_path = public as $$
   select concat_ws('|',
-    (select count(*) || ':' || coalesce(max(updated_at)::text, '-') from orders where shop_id = auth.uid()),
-    (select count(*) || ':' || coalesce(max(id), 0) from notices where target = 'all' or (target = 'shop' and shop_id = auth.uid())));
+    coalesce((select max(updated_at)::text from orders where shop_id = auth.uid()), '-') || ':' || (select v from rev where k = 'orders_del'),
+    coalesce((select max(id) from notices where target = 'all'), 0) || ':' || coalesce((select max(id) from notices where target = 'shop' and shop_id = auth.uid()), 0));
 $$;
 revoke all on function admin_ping(text), shop_ping() from public;
 grant execute on function admin_ping(text) to anon, authenticated;
@@ -468,7 +573,7 @@ create function admin_accounts(p_key text, p_from timestamptz default null)
 returns table(shop_id uuid, name text, whatsapp text, disabled boolean, orders bigint, lenses bigint, cancelled bigint, second_deliveries bigint, last_order timestamptz)
 language plpgsql security definer set search_path = public as $$
 begin
-  perform _chk(p_key);
+  perform _chk_admin(p_key);
   return query
     select s.id, s.name, s.whatsapp, s.disabled,
            count(distinct o.batch),
@@ -485,7 +590,7 @@ create function admin_shop_summary(p_key text, p_shop uuid, p_from timestamptz d
 language plpgsql security definer set search_path = public as $$
 declare r jsonb;
 begin
-  perform _chk(p_key);
+  perform _chk_admin(p_key);
   with o as (select * from orders where shop_id = p_shop and (p_from is null or created_at >= p_from))
   select jsonb_build_object(
     'orders',   (select count(distinct batch) from o),
@@ -505,6 +610,111 @@ begin
 end $$;
 revoke all on function admin_accounts(text, timestamptz), admin_shop_summary(text, uuid, timestamptz) from public;
 grant execute on function admin_accounts(text, timestamptz), admin_shop_summary(text, uuid, timestamptz) to anon, authenticated;
+
+-- المحل يدخل بس هذي الأعمدة بالطلبات: ما يكدر يحدد id أو created_at أو edited_at أو الحالة
+revoke insert on orders from authenticated;
+grant insert (shop_id, batch, type, sph, cyl, axis, add_pw, qty, eye, note, delivery) on orders to authenticated;
+
+-- ===== إدارة المشرفين والإعدادات (المدير فقط) =====
+create or replace function admin_staff_list(p_key text) returns table(id uuid, name text, created_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin perform _chk_admin(p_key); return query select s.id, s.name, s.created_at from staff s order by s.created_at; end $$;
+
+create or replace function admin_staff_add(p_key text, p_name text, p_new_key text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare r record; h text;
+begin
+  perform _chk_admin(p_key);
+  if length(trim(coalesce(p_name, ''))) = 0 then raise exception 'اكتب اسم المشرف'; end if;
+  if p_new_key is null or length(p_new_key) < 10 or length(p_new_key) > 200 then raise exception 'مفتاح المشرف لازم 10 أحرف على الأقل'; end if;
+  if (select count(*) from staff) >= 20 then raise exception 'وصلت الحد الأقصى للمشرفين (20)'; end if;
+  select value into h from app_config where key = 'admin_key_hash';
+  if h is not null and crypt(p_new_key, h) = h then raise exception 'هذا مفتاح المدير، اختر مفتاح ثاني'; end if;
+  for r in select key_hash from staff loop
+    if crypt(p_new_key, r.key_hash) = r.key_hash then raise exception 'هذا المفتاح مستخدم لمشرف ثاني'; end if;
+  end loop;
+  insert into staff(name, key_hash) values (trim(p_name), crypt(p_new_key, gen_salt('bf', 10)));
+end $$;
+
+create or replace function admin_staff_delete(p_key text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk_admin(p_key);
+  delete from admin_sessions where sid = p_id;   -- يطلع المشرف فوراً
+  delete from staff where id = p_id;
+end $$;
+
+-- تغيير مفتاح المدير (12 حرف على الأقل). كل الجلسات الثانية تنتهي
+create or replace function admin_change_key(p_key text, p_new text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare r record;
+begin
+  perform _chk_admin(p_key);
+  if p_new is null or length(p_new) < 12 or length(p_new) > 200 then raise exception 'مفتاح المدير لازم 12 حرف على الأقل'; end if;
+  for r in select key_hash from staff loop
+    if crypt(p_new, r.key_hash) = r.key_hash then raise exception 'هذا المفتاح مستخدم لمشرف، اختر مفتاح ثاني'; end if;
+  end loop;
+  insert into app_config values ('admin_key_hash', crypt(p_new, gen_salt('bf', 10))) on conflict (key) do update set value = excluded.value;
+  delete from admin_sessions where h <> encode(digest(p_key, 'sha256'), 'hex');
+end $$;
+
+-- وضع الموافقة: المحل اللي يسجّل بنفسه ينفتح حسابه معطّلاً لحد ما المدير يفعّله (افتراضياً مطفي)
+create or replace function admin_set_approve_new(p_key text, p_on boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _chk_admin(p_key);
+  insert into app_config values ('approve_new', case when p_on then '1' else '0' end) on conflict (key) do update set value = excluded.value;
+end $$;
+create or replace function _approve_new() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select value from app_config where key = 'approve_new'), '0') = '1' $$;
+
+create or replace function shops_before_insert() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and auth.uid() = new.id then new.disabled := _approve_new(); end if;   -- تسجيل ذاتي فقط (مو إضافة الإدارة)
+  return new;
+end $$;
+drop trigger if exists shops_before_insert on shops;
+create trigger shops_before_insert before insert on shops for each row execute function shops_before_insert();
+create or replace function shops_after_insert() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and auth.uid() = new.id then
+    insert into notices(target, title, body) values ('admin', 'محل جديد: ' || new.name, new.whatsapp || case when new.disabled then ' · بانتظار موافقتك' else '' end);
+  end if;
+  return null;
+exception when others then return null;
+end $$;
+drop trigger if exists shops_after_insert on shops;
+create trigger shops_after_insert after insert on shops for each row execute function shops_after_insert();
+
+-- حدود الإدخال لكل محل: 200 سطر بالإرسال الواحد و400 سطر بالساعة (يمنع الإغراق)
+create or replace function orders_limit() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from nt) > 200 then raise exception 'الطلب الواحد أقصى شي 200 سطر'; end if;
+  if exists (select 1 from (select distinct shop_id from nt) s
+              where (select count(*) from orders o where o.shop_id = s.shop_id and o.created_at > now() - interval '1 hour') > 400) then
+    raise exception 'تجاوزت الحد المسموح من الطلبات بالساعة، حاول بعد قليل';
+  end if;
+  return null;
+end $$;
+drop trigger if exists orders_limit on orders;
+create trigger orders_limit after insert on orders referencing new table as nt for each statement execute function orders_limit();
+
+-- ===== تقليل السطح المكشوف =====
+-- الزائر غير المسجّل (anon) ما له أي وصول مباشر للجداول: كل شي عبر الدوال فقط. والجداول الداخلية مغلقة حتى عن المسجّلين
+revoke all on all tables in schema public from anon;
+revoke all on all sequences in schema public from anon;
+revoke all on staff, admin_sessions, admin_fail, rev, push_tokens, app_config from authenticated;
+-- دوال المساعدة بدون مسار بحث ثابت (تحذير Supabase Advisor)
+alter function _rx_ok(text, numeric, numeric, numeric, int) set search_path = public;
+alter function _pw(numeric) set search_path = public;
+alter function _type_label(text) set search_path = public;
+alter function _rx_text(text, numeric, numeric, int, numeric, int) set search_path = public;
+alter function _touch() set search_path = public;
+-- دوال الـ triggers ما تنادى من الواجهة
+revoke all on function _bump_del(), notices_push(), orders_notice_new(), orders_limit(), shops_before_insert(), shops_after_insert(), _touch(), _approve_new() from public, anon, authenticated;
+-- دوال المدير الجديدة
+revoke all on function admin_staff_list(text), admin_staff_add(text,text,text), admin_staff_delete(text,uuid), admin_change_key(text,text), admin_set_approve_new(text,boolean) from public;
+grant execute on function admin_staff_list(text), admin_staff_add(text,text,text), admin_staff_delete(text,uuid), admin_change_key(text,text), admin_set_approve_new(text,boolean) to anon, authenticated;
 
 -- تحديث كاش واجهة Supabase حتى تظهر الدوال الجديدة فوراً
 notify pgrst, 'reload schema';

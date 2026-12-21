@@ -10,7 +10,7 @@ import { updatePushTone } from '@/lib/push';
 
 const THEMES = [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']];
 // الإعدادات (للمحل وللمدير): المظهر، الإشعارات والنغمة، تسجيل الخروج، ومعلومات التطبيق
-export default function Settings({ sound, onToggle, onRetry, save, onLogout }) {
+export default function Settings({ sound, onToggle, onRetry, save, onLogout, children }) {
   const [theme, setT] = useState('auto'), [tone, setN] = useState(1);
   useEffect(() => { setT(getTheme()); setN(getTone()); }, []);
   const pick = (n) => { setTone(n); setN(n); beep(n); updatePushTone(save); };
@@ -24,6 +24,7 @@ export default function Settings({ sound, onToggle, onRetry, save, onLogout }) {
         <button className={'tone' + (tone === i + 1 ? ' on' : '')} onClick={() => pick(i + 1)} aria-pressed={tone === i + 1}>
           <span className="tn">{i + 1}</span><span className="grow">{nm}</span>{tone === i + 1 ? <Check className="ic" /> : <Play className="ic" />}</button></li>))}</ul></div>
 
+    {children}
     <div className="card"><b>الحساب</b>
       <button className="sec" style={{ width: '100%' }} onClick={onLogout}><Out className="ic" /> تسجيل الخروج</button></div>
 

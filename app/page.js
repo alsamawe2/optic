@@ -41,6 +41,7 @@ export default function Login() {
     else if (!data.session) return 'Confirm email مفعّل بـ Supabase، أوقفه من Authentication → Sign In / Providers → Email';
     const { error: e2 } = await sb.from('shops').insert({ id: data.user.id, name: f.name.trim(), whatsapp: wa });
     if (e2) { await sb.auth.signOut(); return e2.code === '23505' ? 'الرقم مسجل مسبقاً' : arErr(e2, 'تعذّر حفظ بيانات المحل، حاول مرة ثانية'); }
+    if ((await hasShop()).disabled) { await sb.auth.signOut(); return 'تم تسجيل محلك ✓ وينتظر موافقة الإدارة قبل ما تكدر ترسل طلبات.'; }   // وضع الموافقة مفعّل
     r.replace('/orders/');
   };
   const go = async (ev) => {
@@ -48,10 +49,18 @@ export default function Login() {
     if (!configured) return setE('التطبيق غير مربوط بـ Supabase بعد');
     if (mode === 'admin') {
       setBusy(true);
-      const { error } = await sb.rpc('admin_list_shops', { p_key: f.password });
+      let { data, error } = await sb.rpc('admin_login', { p_key: f.password });   // يرجع توكن مؤقت + الرتبة (مدير أو مشرف)
+      if (error?.code === 'PGRST202') {   // قاعدة بيانات قديمة (قبل الترقية): المفتاح مباشرة
+        const o = await sb.rpc('admin_list_shops', { p_key: f.password });
+        setBusy(false);
+        if (o.error) return setE('مفتاح الأدمن غلط');
+        try { sessionStorage.setItem('ak', f.password); } catch {}
+        return r.replace('/admin/');
+      }
       setBusy(false);
-      if (error) return setE('مفتاح الأدمن غلط');
-      try { sessionStorage.setItem('ak', f.password); } catch {}
+      if (error) return setE(arErr(error, 'تعذّر الاتصال، تأكد من الإنترنت'));
+      if (!data?.t) return setE('المفتاح غلط');
+      try { sessionStorage.setItem('ak', data.t); } catch {}
       return r.replace('/admin/');
     }
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(arErr(x, 'تعذّر الاتصال، تأكد من الإنترنت')); } setBusy(false);
@@ -60,11 +69,11 @@ export default function Login() {
   return (<main style={{ maxWidth: 420 }}><div className="hero"><img src={`${BASE}/icons/logo.png`} alt="Anas Optics" width="200" height="200" className="logo" /><p>أهلاً بك في أنس للبصريات</p></div>
     <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
       <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button>
-      <button className={mode === 'admin' ? 'on' : ''} onClick={() => setMode('admin')}>الأدمن</button></div>
+      <button className={mode === 'admin' ? 'on' : ''} onClick={() => setMode('admin')}>الإدارة</button></div>
     <form className="card" onSubmit={go}>
       {mode === 'up' && <><label><Store className="ic" /> اسم المحل</label><input value={f.name} onChange={set('name')} /></>}
       {mode !== 'admin' && <><label><Phone className="ic" /> رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" /></>}
-      <label><Lock className="ic" /> {mode === 'admin' ? 'مفتاح الأدمن' : 'كلمة السر'}</label><input type="password" value={f.password} onChange={set('password')} />
+      <label><Lock className="ic" /> {mode === 'admin' ? 'مفتاح الإدارة (مدير أو مشرف)' : 'كلمة السر'}</label><input type="password" value={f.password} onChange={set('password')} />
       {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'up' ? 'تسجيل' : 'دخول'}</button></form>
     <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link></p>
     <Credit /></main>);

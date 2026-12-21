@@ -40,6 +40,9 @@ export async function accessToken(sa: SA, f: typeof fetch = fetch): Promise<stri
 export async function handle(req: Request, env: Env, f: typeof fetch = fetch): Promise<Response> {
   const out = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
   if (req.method !== 'POST') return out({ error: 'POST only' }, 405);
+  // السر المشترك مع القاعدة (app_config.push_secret → سر الدالة PUSH_SECRET). إذا مضبوط، أي استدعاء بدونه يُرفض.
+  const secret = env.get('PUSH_SECRET');
+  if (secret && req.headers.get('x-push-secret') !== secret) return out({ error: 'unauthorized' }, 401);
   let ids: number[] = [];
   try { ids = ((await req.json()).ids || []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0).slice(0, 500); } catch { /* */ }
   if (!ids.length) return out({ sent: 0 });
@@ -87,8 +90,8 @@ export async function handle(req: Request, env: Env, f: typeof fetch = fetch): P
       }));
     }
   }
-  if (dead.size) await rest(`push_tokens?token=in.(${[...dead].map((t) => `"${t}"`).join(',')})`, { method: 'DELETE' });
-  return out({ notices: notes.length, sent, failed, removed: dead.size, tokens: tokenCount, ...(errors.size && { errors: [...errors].slice(0, 3) }) });
+  if (dead.size) await rest(`push_tokens?token=in.(${[...dead].map((t) => `"${encodeURIComponent(t.replace(/[^A-Za-z0-9:_.-]/g, ''))}"`).join(',')})`, { method: 'DELETE' });
+  return out({ notices: notes.length, sent, failed, removed: dead.size, tokens: tokenCount, ...(errors.size && { errors: [...errors].slice(0, 3) }), ...(secret ? {} : { warn: 'PUSH_SECRET not set: unprotected' }) });
 }
 
 declare const Deno: { serve(h: (r: Request) => Promise<Response>): void; env: Env } | undefined;

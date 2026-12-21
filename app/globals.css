@@ -263,3 +263,6 @@ button{line-height:1.45}input,select,textarea{line-height:1.5}
 /* مربع العدد: بحجمه الطبيعي (كان type=number وتغيّر لنص، فلازم ياخذ نفس التنسيق المضغوط) */
 .rxt input[aria-label="العدد"]{width:44px;min-width:0;padding:9px 0;text-align:center}
 .rxt input[aria-label="العدد"]::placeholder,.el input::placeholder{color:var(--m);opacity:.55}
+/* لوحة المشرف + بطاقات الإعدادات الإدارية */
+.whoami{display:block;font-size:.8rem;font-weight:600;color:var(--m);margin-top:-2px}
+.staff-add{display:flex;flex-direction:column;gap:8px;margin-top:8px}.keyrow{display:flex;gap:8px}.keyrow input{flex:1;min-width:0}.keyrow button{flex:none;white-space:nowrap}

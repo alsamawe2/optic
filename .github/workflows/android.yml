@@ -42,6 +42,11 @@ jobs:
           fi
       - name: Build web for the app (no /optic base path) + copy into android
         run: npm run build:app
+      - name: Signing key check
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning title=DEBUG build::No signing key (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets missing). This APK is a DEBUG build: debuggable, signed with a throwaway key, cannot update over a previous install. Do NOT distribute it."
+          fi
       - name: Decode upload keystore
         if: env.HAS_KEY == 'true'
         env:
@@ -64,7 +69,7 @@ jobs:
           grep -E "What went wrong|error:|e: |ERROR|> " "$RUNNER_TEMP/gradle.log" | tail -30 | while IFS= read -r l; do echo "::error::$l"; done || true
       - uses: actions/upload-artifact@v4
         with:
-          name: anas-optics-${{ env.VERSION_NAME }}
+          name: anas-optics-${{ env.VERSION_NAME }}${{ env.HAS_KEY != 'true' && '-DEBUG' || '' }}
           if-no-files-found: error
           path: |
             android/app/build/outputs/bundle/release/*.aab
