@@ -92,6 +92,7 @@ alter table orders drop constraint if exists orders_axis_chk;
 alter table orders add constraint orders_axis_chk check (axis between 0 and 180);
 -- طلب توصيل مباشر: daily = توصيل اليوم (مجاني)، second = التوصيل الثاني بعد العصر (3000 د.ع). null = بدون
 alter table orders add column if not exists delivery text;
+alter table orders add column if not exists edited_at timestamptz;   -- آخر تعديل من المحل (قبل مراجعة الإدارة)
 alter table orders drop constraint if exists orders_delivery_chk;
 alter table orders add constraint orders_delivery_chk check (delivery in ('daily','second'));
 alter table orders add column if not exists short_qty int not null default 0;
@@ -133,11 +134,11 @@ drop function if exists admin_list_orders(text,int,timestamptz);
 create function admin_list_orders(p_key text, p_days int default 30, p_since timestamptz default null)
 returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
               add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz, axis smallint, short_qty int,
-              updated_at timestamptz, delivery text)
+              updated_at timestamptz, delivery text, edited_at timestamptz)
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
-  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at,o.delivery
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at,o.delivery,o.edited_at
     from orders o join shops s on s.id = o.shop_id
     where case when p_since is not null then o.updated_at > p_since - interval '1 minute'
                else p_days is null or o.created_at >= now() - make_interval(days => p_days) or o.status in ('new','baghdad') end
@@ -162,15 +163,8 @@ alter table orders add constraint orders_note_check check (length(note) <= 400);
 -- جدول المخزون القديم (أُلغي من التطبيق)
 drop table if exists stock;
 
--- حذف الحساب من صاحب المحل نفسه (شرط Google Play): يحذف المستخدم ومحله وطلباته
-create or replace function shop_delete_account() returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  if auth.uid() is null then raise exception 'سجّل دخول أولاً'; end if;
-  delete from auth.users where id = auth.uid();
-end $$;
-revoke all on function shop_delete_account() from public, anon;
-grant execute on function shop_delete_account() to authenticated;
+-- حذف الحساب من صاحب المحل نفسه: أُلغي. الحذف فقط من لوحة الإدارة (admin_delete_shop)
+drop function if exists shop_delete_account();
 
 -- ===== النقص والإشعارات: صندوق إشعارات + تبليغ للكل + Push (Firebase) ===== --
 create table if not exists notices(
@@ -415,6 +409,56 @@ $$;
 revoke all on function admin_ping(text), shop_ping() from public;
 grant execute on function admin_ping(text) to anon, authenticated;
 grant execute on function shop_ping() to authenticated;
+
+-- ===== تعديل الطلب من المحل =====
+-- مسموح فقط للسطور اللي بعدها (new) أي ما راجعتها الإدارة. المحل ما يكدر يحدّث الجدول مباشرة، فقط عبر هذه الدالة.
+-- p_lines: [{id, sph, cyl, axis, add_pw, qty}] للتعديل، أو [{id, delete:true}] للحذف. p_set_delivery = غيّر التوصيل (null = بدون)
+create or replace function shop_edit_order(p_batch uuid, p_lines jsonb, p_delivery text default null, p_set_delivery boolean default false) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid(); l jsonb; o orders; nm text; n_upd int := 0; n_del int := 0; n_left int; n_dlv int := 0;
+  v_sph numeric; v_cyl numeric; v_add numeric; v_axis int; v_qty int;
+begin
+  if me is null or not exists (select 1 from shops s where s.id = me) then raise exception 'سجّل دخول أولاً'; end if;
+  if exists (select 1 from shops s where s.id = me and s.disabled) then raise exception 'الحساب معطّل'; end if;
+  if p_lines is null or jsonb_typeof(p_lines) <> 'array' then raise exception 'بيانات التعديل غير صحيحة'; end if;
+  if p_set_delivery and p_delivery is not null and p_delivery not in ('daily','second') then raise exception 'نوع التوصيل غير صحيح'; end if;
+  perform 1 from orders where batch = p_batch and shop_id = me for update;      -- قفل: ما تتغير الحالة أثناء التعديل
+  if not found then raise exception 'الطلب غير موجود'; end if;
+  if not exists (select 1 from orders where batch = p_batch and shop_id = me and status = 'new') then
+    raise exception 'تمت مراجعة الطلب من الإدارة، لا يمكن تعديله';
+  end if;
+  for l in select * from jsonb_array_elements(p_lines) loop
+    select * into o from orders where id = (l->>'id')::bigint and batch = p_batch and shop_id = me;
+    if not found then raise exception 'سطر غير موجود بهذا الطلب'; end if;
+    if o.status <> 'new' then raise exception 'تمت مراجعة إحدى العدسات، لا يمكن تعديلها'; end if;
+    if coalesce((l->>'delete')::boolean, false) then
+      delete from orders where id = o.id; n_del := n_del + 1; continue;
+    end if;
+    v_sph := (l->>'sph')::numeric; v_cyl := (l->>'cyl')::numeric; v_add := coalesce((l->>'add_pw')::numeric, 0);
+    v_axis := nullif(l->>'axis', '')::int; v_qty := (l->>'qty')::int;
+    if v_qty is null or v_qty < 1 or v_qty > 999 then raise exception 'عدد العدسات من 1 إلى 999'; end if;
+    if not _rx_ok(o.type, v_sph, v_cyl, v_add, v_axis) then raise exception 'درجات غير صحيحة لعدسة %', _type_label(o.type); end if;
+    if (o.sph, o.cyl, o.axis, o.add_pw, o.qty) is distinct from (v_sph, v_cyl, v_axis::smallint, v_add, v_qty) then
+      update orders set sph = v_sph, cyl = v_cyl, axis = v_axis, add_pw = v_add, qty = v_qty, edited_at = now() where id = o.id;
+      n_upd := n_upd + 1;
+    end if;
+  end loop;
+  select count(*) into n_left from orders where batch = p_batch and shop_id = me;
+  if n_left = 0 then raise exception 'لازم يبقى سطر واحد على الأقل بالطلب'; end if;
+  if p_set_delivery then
+    update orders set delivery = p_delivery, edited_at = now() where batch = p_batch and shop_id = me and delivery is distinct from p_delivery;
+    get diagnostics n_dlv = row_count;
+  end if;
+  if n_upd + n_del + n_dlv = 0 then return; end if;
+  select name into nm from shops where id = me;
+  insert into notices(target, title, body) values ('admin', 'عدّل ' || nm || ' طلبه',
+    concat_ws(' · ', case when n_upd > 0 then n_upd || ' سطر معدّل' end, case when n_del > 0 then n_del || ' سطر محذوف' end,
+              case when n_dlv > 0 then 'التوصيل: ' || coalesce(case p_delivery when 'second' then 'بعد العصر' when 'daily' then 'اليوم' end, 'بدون') end));
+  perform _notify_reviewed(array[p_batch]);   -- إذا الحذف خلّى الطلب مكتمل المراجعة وفيه بغداد
+end $$;
+revoke all on function shop_edit_order(uuid, jsonb, text, boolean) from public, anon;
+grant execute on function shop_edit_order(uuid, jsonb, text, boolean) to authenticated;
 
 -- ===== الحسابات (للمدير): إجمالي كل محل + ملخص تفصيلي. p_from = بداية الفترة (null = كل السجل) ===== --
 -- العدسات الملغاة ما تنحسب ضمن «العدسات»، وتظهر لحالها. الطلب = دفعة (قائمة) المحل

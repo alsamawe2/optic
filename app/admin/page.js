@@ -11,13 +11,14 @@ import { useBack } from '@/lib/back';
 import { beep } from '@/lib/beep';
 import { NoticeList, Broadcast } from '../notices';
 import Settings from '../settings';
+import Confirm from '../confirm';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushAdmin } from '@/lib/push';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 export default function Admin() {
   const router = useRouter();
   const [key, setKey] = useState(''), [tab, setTab] = useState('orders'), [of, setOf] = useState('new');
-  const [shops, setShops] = useState(null), [rows, setRows] = useState([]), [e, setE] = useState(''), [sound, setSound] = useState(true), [flash, setFlash] = useState('');
+  const [askOut, setAskOut] = useState(false), [shops, setShops] = useState(null), [rows, setRows] = useState([]), [e, setE] = useState(''), [sound, setSound] = useState(true), [flash, setFlash] = useState('');
   const prevNew = useRef(null), prevNote = useRef(null);
   const sig = useRef(null), upd = useRef(null), allRef = useRef(false);   // البصمة + آخر تعديل محمّل + كل السجل؟
   const [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0);   // null = جدول الإشعارات غير موجود (SQL قديم)
@@ -111,7 +112,7 @@ export default function Admin() {
       <div className="icons"><button className={'ib' + (tab === 'settings' ? ' on' : '')} title="الإعدادات" aria-label="الإعدادات" onClick={() => setTab(tab === 'settings' ? 'orders' : 'settings')}><Gear /></button>
         <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'orders' : 'notices'); askWebNotify(); }}>
           <BellX off={!sound} />{unread > 0 && <i className="dot">{unread > 9 ? '9+' : unread}</i>}</button>
-        <button className="ib" title="خروج" aria-label="خروج" onClick={out}><Out /></button></div></div>
+        <button className="ib" title="تسجيل الخروج" aria-label="تسجيل الخروج" onClick={() => setAskOut(true)}><Out /></button></div></div>
     {shops && <>
       <div className="stats">
         <button className="stat" onClick={() => go('orders', 'new')}><b className={nNew ? 'hot' : ''}>{nNew}</b><span>طلبات جديدة</span></button>
@@ -124,10 +125,11 @@ export default function Admin() {
         <button className={tab === 'shops' ? 'on' : ''} onClick={() => setTab('shops')}><Store /> المحلات<i className="badge soft">{shops.length}</i></button>
         <button className={tab === 'accounts' ? 'on' : ''} onClick={() => setTab('accounts')}><Ledger /> الحسابات</button>
       </div></>}
+    {askOut && <Confirm title="تسجيل الخروج" text="هل تريد تسجيل الخروج من لوحة الإدارة؟" ok="تأكيد الخروج" cancel="إلغاء" onOk={() => { setAskOut(false); out(); }} onCancel={() => setAskOut(false)} />}
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
     {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={sync} f={of} setF={setOf} onAll={loadAll} />}
-    {shops && tab === 'settings' && <Settings role="admin" sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushAdmin(key))} save={savePushAdmin(key)} />}
+    {shops && tab === 'settings' && <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushAdmin(key))} save={savePushAdmin(key)} onLogout={() => setAskOut(true)} />}
     {shops && tab === 'notices' && <>
       <button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button>
       {notices === null ? <div className="card"><p className="m">الإشعارات تحتاج تشغيل ملف supabase/schema.sql الجديد بـ SQL Editor.</p></div> : <>

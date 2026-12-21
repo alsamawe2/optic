@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { X } from '../icons';
+import { X } from './icons';
 import { useBack } from '@/lib/back';
 export default function Modal({ title, onClose, children }) {
   useBack(true, onClose);

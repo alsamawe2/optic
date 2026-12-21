@@ -6,6 +6,7 @@ import { Plus, Send, Check, List, Bell, BellX, Out, Trash, Truck, Gear } from '.
 import { deliveryLabel } from '@/lib/delivery';
 import { NoticeList } from '../notices';
 import Settings from '../settings';
+import Confirm from '../confirm';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushShop } from '@/lib/push';
 import History from './history';
 import Line, { TypeGroups } from '../line';
@@ -14,14 +15,13 @@ import { beep } from '@/lib/beep';
 import { sb, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
 import { useBack } from '@/lib/back';
-import { TILES, RANGE, steps, fmt, rxText, typeOf, tileOfType, valid } from '@/lib/lenses';
-const SPH = steps(RANGE.sph), CYL = steps(RANGE.cyl), ADD = steps(RANGE.add);
+import { TILES, RANGE, SPH, CYL, ADD, fmt, rxText, typeOf, tileOfType, valid, qtyErr, normDigits } from '@/lib/lenses';
 // سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
 const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye == null || o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
   && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && (t.hasAxis && o.cyl !== 0 ? valid(o.axis, RANGE.axis) : o.axis == null)
   && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
 const PEND = 'pend-v1';   // دفعة قيد الإرسال: تمنع تكرار الطلب إذا انقطع الرد بعد نجاح الحفظ
-const rx0 = () => ({ sph: 0, cyl: 0, axis: '', add: ADD[0], qty: 1 });
+const rx0 = () => ({ sph: 0, cyl: 0, axis: '', add: ADD[0], qty: '1' });   // qty نص: يسمح بالمسح والكتابة بحرية
 const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;
 const Badge = ({ t }) => t.badge === 'dots' ? <span className="bdg"><i style={{ background: '#2563eb' }} /><i style={{ background: '#16a34a' }} /></span> : <span className="bdg">{t.badge}</span>;
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> c / 4).toString(16));
@@ -30,7 +30,7 @@ export default function Orders() {
   const router = useRouter(), shop = useShop();
   const [tab, setTab] = useState('new'), [view, setView] = useState('home'), [cur, setCur] = useState('bifocal'), [color, setColor] = useState('blue');
   const [rx, setRx] = useState(rx0()), [note, setNote] = useState(''), [gnote, setGnote] = useState('');
-  const [delivery, setDelivery] = useState('');
+  const qtyRef = useRef(null), [delivery, setDelivery] = useState(''), [askOut, setAskOut] = useState(false);
   const [cart, setCart] = useState([]), [hist, setHist] = useState([]), [loaded, setLoaded] = useState(false), [err, setErr] = useState('');
   const [mf, setMf] = useState('all'), [sound, setSound] = useState(true), [flash, setFlash] = useState(''), [busy, setBusy] = useState(false), prevAsk = useRef(null);
   const [net, setNet] = useState(true), [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0), prevNote = useRef(null);
@@ -53,8 +53,10 @@ export default function Orders() {
   const loadNotices = () => sb.from('notices').select('id,target,title,body,created_at').order('id', { ascending: false }).limit(50)
     .then(({ data, error }) => { if (!error) setNotices(data || []); });   // خطأ = جدول الإشعارات غير موجود بعد
   const COLS = 'id,batch,type,sph,cyl,axis,add_pw,qty,short_qty,eye,note,status,admin_note,created_at';
-  const loadOrders = () => sb.from('orders').select(COLS + ',delivery').order('id', { ascending: false }).limit(300)
-    .then((r) => (r.error?.code === '42703' ? sb.from('orders').select(COLS).order('id', { ascending: false }).limit(300) : r))   // SQL قديم بدون عمود التوصيل
+  const fetchOrders = async (sets) => {   // SQL قديم بدون أعمدة جديدة (delivery / edited_at): نجرّب بأعمدة أقل
+    let r; for (const extra of sets) { r = await sb.from('orders').select(COLS + extra).order('id', { ascending: false }).limit(300); if (r.error?.code !== '42703') break; } return r;
+  };
+  const loadOrders = () => fetchOrders([',delivery,edited_at', ',delivery', ''])
     .then(({ data, error }) => { setNet(!error || (error.code ? error.message : false)); if (error) return; setHist(data || []); setLoaded(true); });
   useEffect(() => {
     if (!shop) return; load();
@@ -90,13 +92,6 @@ export default function Orders() {
   // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
   const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePushShop); } else unregisterPush(); };
   const out = async () => { await unregisterPush(); await sb.auth.signOut(); router.replace('/'); };
-  const delAcc = async () => {   // حذف الحساب (شرط Google Play)
-    if (!confirm('راح ينحذف حساب المحل وكل طلباته نهائياً. متأكد؟')) return;
-    const { error } = await sb.rpc('shop_delete_account');
-    if (error) return setErr(arErr(error, 'تعذّر حذف الحساب، حاول مرة ثانية'));
-    try { localStorage.removeItem('cart-v1'); localStorage.removeItem(PEND); } catch {}
-    await sb.auth.signOut(); router.replace('/');
-  };
   const goMine = (f) => { setMf(f); setTab('mine'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
 
@@ -105,9 +100,11 @@ export default function Orders() {
   const needAxis = !!t.hasAxis && rx.cyl !== 0;
   const total = cart.reduce((a, o) => a + o.qty, 0);
   const addItem = () => {
+    const qe = qtyErr(rx.qty);
+    if (qe) { setErr(qe); qtyRef.current?.focus(); return; }
     const axis = needAxis ? Number(rx.axis) : null;
     if (needAxis && (rx.axis === '' || !valid(axis, RANGE.axis))) return setErr('اكتب المحور (AXIS) من 0 إلى 180');
-    const item = { type: dbType, sph: rx.sph, cyl: rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: rx.qty, note };
+    const item = { type: dbType, sph: rx.sph, cyl: rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: parseInt(rx.qty, 10), note };
     setErr(''); setCart([...cart, item]); setNote(''); toast('أُضيفت العدسة للقائمة');
     setRx(rx0());   // تصفير الدرجات والعدد للعدسة الجاية
   };
@@ -143,11 +140,12 @@ export default function Orders() {
       <div className="icons"><button className={'ib' + (tab === 'settings' ? ' on' : '')} title="الإعدادات" aria-label="الإعدادات" onClick={() => setTab(tab === 'settings' ? 'new' : 'settings')}><Gear /></button>
         <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'new' : 'notices'); askWebNotify(); }}>
           <BellX off={!sound} />{unread > 0 && <i className="dot">{unread > 9 ? '9+' : unread}</i>}</button>
-        <button className="ib" title="خروج" aria-label="خروج" onClick={out}><Out /></button></div></div>
+        <button className="ib" title="تسجيل الخروج" aria-label="تسجيل الخروج" onClick={() => setAskOut(true)}><Out /></button></div></div>
     <div className="tabs">
       <button className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}><Plus /> طلب جديد{cart.length > 0 && <i className="badge soft">{total}</i>}</button>
       <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}><List /> طلباتي{nAsk > 0 && <i className="badge">{nAsk}</i>}</button>
     </div>
+    {askOut && <Confirm title="تسجيل الخروج" text="هل تريد تسجيل الخروج من حسابك؟" ok="تأكيد الخروج" cancel="إلغاء" onOk={() => { setAskOut(false); out(); }} onCancel={() => setAskOut(false)} />}
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {net !== true && <p className="err errbar" onClick={load}>{net === false ? 'تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)'
       : `تعذّر تحميل الطلبات: ${net} — قاعدة البيانات تحتاج تحديث (ملف supabase/schema.sql)، بلّغ إدارة المعرض`}</p>}
@@ -160,12 +158,12 @@ export default function Orders() {
         <button className="stat" onClick={() => goMine('all')}><b>{cnt('confirmed')}</b><span>مثبّتة من بغداد</span></button>
       </div>
       {err && <p className="err errbar" onClick={() => setErr('')}>{err}</p>}
-      <History hist={hist} f={mf} setF={setMf} reload={load} setErr={setErr} />
+      <History hist={hist} f={mf} setF={setMf} reload={load} setErr={setErr} onToast={toast} />
       <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link></p>
     </>}
 
     {tab === 'settings' && <>{err && <p className="err errbar" onClick={() => setErr('')}>{err}</p>}
-      <Settings role="shop" sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushShop)} save={savePushShop} onDelete={delAcc} /></>}
+      <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushShop)} save={savePushShop} onLogout={() => setAskOut(true)} /></>}
 
     {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button><NoticeList items={notices} seen={seen} /></>)}
 
@@ -192,7 +190,7 @@ export default function Orders() {
           {t.hasAxis && <td><input aria-label="AXIS" type="number" inputMode="numeric" min="0" max="180" placeholder={needAxis ? '0-180' : '—'} disabled={!needAxis}
             value={rx.axis} onChange={(x) => setR({ axis: x.target.value === '' ? '' : String(Math.min(180, Math.max(0, parseInt(x.target.value) || 0))) })} /></td>}
           {t.hasAdd && <td><select aria-label="ADD" value={rx.add} onChange={(x) => setR({ add: +x.target.value })}>{ADD.map(num)}</select></td>}
-          <td><input aria-label="العدد" type="number" min="1" max="999" value={rx.qty} onChange={(x) => setR({ qty: Math.min(999, Math.max(1, parseInt(x.target.value) || 1)) })} /></td>
+          <td><input ref={qtyRef} aria-label="العدد" inputMode="numeric" pattern="[0-9]*" maxLength={3} autoComplete="off" value={rx.qty} onFocus={(e) => e.target.select()} onChange={(x) => { setR({ qty: normDigits(x.target.value) }); setErr(''); }} /></td>
         </tr></tbody></table>
         {t.hasAxis && <p className="m" style={{ margin: '4px 6px 0' }}>المحور (AXIS) يُكتب فقط إذا CYL مو صفر.</p>}</div>
       <div className="card"><input maxLength="120" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>

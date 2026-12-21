@@ -7,6 +7,7 @@ export default function Line({ o, withType }) {
   return (<div className="ln">
     {withType && <div className="ln-top"><b>{typeOf(o.type)?.label || o.type}</b></div>}
     <div className="rxl"><span className="rxv" dir="ltr">{rxSlash(o)}</span><span className="qn">عدد {o.qty}</span>
+      {o.edited_at && <span className="chip edt" title={'عُدّل ' + new Date(o.edited_at).toLocaleString('ar-IQ')}>معدّل</span>}
       {o.eye && <span className={'eyeb ' + (o.eye === 'R' ? 'r' : 'l')}>{o.eye === 'R' ? 'يمين' : 'يسار'}</span>}
       {short > 0 && short < o.qty && <span className="short">متوفر {o.qty - short} · نقص {short}</span>}
       {short > 0 && short >= o.qty && o.status === 'baghdad' && <span className="short">نقص {short}</span>}</div>

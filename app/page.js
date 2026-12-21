@@ -66,6 +66,6 @@ export default function Login() {
       {mode !== 'admin' && <><label><Phone className="ic" /> رقم واتساب المحل</label><input inputMode="tel" dir="ltr" value={f.whatsapp} onChange={set('whatsapp')} placeholder="07xxxxxxxxx" /></>}
       <label><Lock className="ic" /> {mode === 'admin' ? 'مفتاح الأدمن' : 'كلمة السر'}</label><input type="password" value={f.password} onChange={set('password')} />
       {e && <p className="err">{e}</p>}<br /><button style={{ width: '100%' }} disabled={busy}>{mode === 'up' ? 'تسجيل' : 'دخول'}</button></form>
-    <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link><Link href="/delete-account/">حذف الحساب</Link></p>
+    <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link></p>
     <Credit /></main>);
 }

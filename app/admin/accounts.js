@@ -4,7 +4,7 @@ import { sb } from '@/lib/supabase';
 import { typeOf } from '@/lib/lenses';
 import { STATUS } from '@/lib/status';
 import { DELIVERY_FEE } from '@/lib/delivery';
-import Modal from './modal';
+import Modal from '../modal';
 import { Search, Chev } from '../icons';
 
 const PERIODS = [['all', 'الكل'], ['month', 'هذا الشهر'], ['30', 'آخر 30 يوم'], ['7', 'آخر 7 أيام']];

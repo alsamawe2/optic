@@ -1,11 +1,11 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { STATUS, groupBatches, lineText, shortOf } from '@/lib/status';
-import { TYPES } from '@/lib/lenses';
+import { TYPES, sortLenses, lensCmp } from '@/lib/lenses';
 import { Search, Ban, Trash, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
 import { deliveryLabel } from '@/lib/delivery';
-import Modal from './modal';
+import Modal from '../modal';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
   const [open, setOpen] = useState({}), [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
@@ -23,7 +23,8 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
   const byShop = (() => { const m = new Map(); shown.forEach((g) => { const id = g[0].shop_id; if (!m.has(id)) m.set(id, { id, name: g[0].shop_name, wa: g[0].shop_whatsapp, batches: [] }); m.get(id).batches.push(g); }); return [...m.values()]; })();
   const confirmed = filtered.filter((o) => o.status === 'confirmed');
   const copy = async () => {
-    const t = confirmed.map((o) => `${o.shop_name}: ${lineText(o, shortOf(o))}`).join('\n');   // الكمية = النقص المطلوب من بغداد
+    const t = [...confirmed].sort((a, b) => a.shop_name.localeCompare(b.shop_name, 'ar') || a.type.localeCompare(b.type) || lensCmp(a, b))   // بكل محل: النوع ثم السفير/السلندر/المركّب تصاعدياً
+      .map((o) => `${o.shop_name}: ${lineText(o, shortOf(o))}`).join('\n');   // الكمية = النقص المطلوب من بغداد
     try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { prompt('انسخ القائمة', t); }
   };
   const delIds = (ids, what) => confirm(`حذف ${what} نهائياً؟`) && act('admin_delete_orders', { p_ids: ids });
@@ -56,7 +57,7 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll }) {
           {sh.batches.map((g) => (<div key={g[0].batch}>
             <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>{g[0].delivery && <span className={'chip dl ' + g[0].delivery}>🚚 {deliveryLabel(g[0].delivery)}</span>}
               <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button></div>
-            <TypeGroups rows={g}>{(o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
+            <TypeGroups rows={sortLenses(g)}>{(o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />
               <div className="side">
                 {['new', 'available', 'baghdad'].includes(o.status)

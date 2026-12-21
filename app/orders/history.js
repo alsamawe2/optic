@@ -5,11 +5,12 @@ import { TYPES } from '@/lib/lenses';
 import { sb, arErr } from '@/lib/supabase';
 import { Check, X, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
+import EditOrder from './edit';
 import { deliveryLabel } from '@/lib/delivery';
 const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const CHIPS = [['all', 'الكل'], ['new', 'قيد المراجعة'], ['baghdad', 'بانتظار قرارك'], ['available', 'متوفر']];
-export default function History({ hist, f, setF, reload, setErr }) {
-  const [open, setOpen] = useState({}), [range, setRange] = useState('all'), [type, setType] = useState('');
+export default function History({ hist, f, setF, reload, setErr, onToast }) {
+  const [editing, setEditing] = useState(null), [open, setOpen] = useState({}), [range, setRange] = useState('all'), [type, setType] = useState('');
   const answer = async (id, yes) => {
     const { error } = await sb.rpc('shop_answer_order', { p_id: id, p_confirm: yes });
     error ? setErr(arErr(error, 'تعذّر حفظ قرارك، حاول مرة ثانية')) : reload();
@@ -35,6 +36,7 @@ export default function History({ hist, f, setF, reload, setErr }) {
           <Chev className={'chev' + (isOpen ? ' up' : '')} />
         </button>
         {isOpen && <div className="acc-b">
+          {g.some((o) => o.status === 'new') && <button className="sec sm editb" onClick={() => setEditing(g)}>✎ تعديل الطلب</button>}
           {g[0].delivery && <p className="dl-line">🚚 {deliveryLabel(g[0].delivery)}</p>}
           {ask && <p className="note-bag">بعض العدسات ناقصة وتنطلب من بغداد. اضغط <b>تثبيت</b> حتى نطلب النقص من بغداد، أو <b>إلغاء</b>. إذا جزء منها متوفر، الإلغاء يشيل النقص فقط والمتوفر يبقى.</p>}
           <TypeGroups rows={g}>{(o) => (
@@ -47,5 +49,6 @@ export default function History({ hist, f, setF, reload, setErr }) {
             </li>)}</TypeGroups>
         </div>}
       </div>); })}
+    {editing && <EditOrder lines={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); onToast?.('تم تعديل الطلب'); }} />}
   </>);
 }
