@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '@/lib/supabase';
-import { typeOf } from '@/lib/lenses';
+import { typeOf, digitsOf } from '@/lib/lenses';
 import { STATUS } from '@/lib/status';
 import { DELIVERY_FEE } from '@/lib/delivery';
 import Modal from '../modal';
@@ -26,7 +26,7 @@ export default function Accounts({ adminKey }) {
     });
     return () => { off = true; };
   }, [per, adminKey]);
-  const list = useMemo(() => (rows || []).filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()) || (q.replace(/\D/g, '') && r.whatsapp.includes(q.replace(/\D/g, '')))), [rows, q]);
+  const list = useMemo(() => (rows || []).filter((r) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase()) || (digitsOf(q) && r.whatsapp.includes(digitsOf(q)))), [rows, q]);
   const tot = useMemo(() => (rows || []).reduce((a, r) => ({ orders: a.orders + +r.orders, lenses: a.lenses + +r.lenses, second: a.second + +r.second_deliveries }), { orders: 0, lenses: 0, second: 0 }), [rows]);
 
   return (<>

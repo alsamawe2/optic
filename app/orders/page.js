@@ -6,6 +6,8 @@ import { Plus, Send, Check, List, Bell, BellX, Out, Trash, Truck, Gear } from '.
 import { deliveryLabel } from '@/lib/delivery';
 import { NoticeList } from '../notices';
 import Settings from '../settings';
+import PassCard from './passcard';
+import QtyEdit from './qtyedit';
 import Confirm from '../confirm';
 import { startPoll } from '@/lib/poll';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushShop } from '@/lib/push';
@@ -13,7 +15,7 @@ import History from './history';
 import Line, { TypeGroups } from '../line';
 import GlassesArt from '../lensart';
 import { beep } from '@/lib/beep';
-import { sb, arErr } from '@/lib/supabase';
+import { sb, signOut, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
 import { useBack } from '@/lib/back';
 import { TILES, RANGE, SPH, CYL, ADD, fmt, rxText, typeOf, tileOfType, valid, qtyErr, qtyVal, normDigits } from '@/lib/lenses';
@@ -28,7 +30,7 @@ const Badge = ({ t }) => t.badge === 'dots' ? <span className="bdg"><i style={{ 
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> c / 4).toString(16));
 
 export default function Orders() {
-  const router = useRouter(), shop = useShop();
+  const router = useRouter(), [shop, off] = useShop();
   const [tab, setTab] = useState('new'), [view, setView] = useState('home'), [cur, setCur] = useState('bifocal'), [color, setColor] = useState('blue');
   const [rx, setRx] = useState(rx0()), [note, setNote] = useState(''), [gnote, setGnote] = useState('');
   const qtyRef = useRef(null), [delivery, setDelivery] = useState(''), [askOut, setAskOut] = useState(false);
@@ -55,11 +57,33 @@ export default function Orders() {
   const loadNotices = () => sb.from('notices').select('id,target,title,body,created_at').order('id', { ascending: false }).limit(50)
     .then(({ data, error }) => { if (!error) setNotices(data || []); });   // خطأ = جدول الإشعارات غير موجود بعد
   const COLS = 'id,batch,type,sph,cyl,axis,add_pw,qty,short_qty,eye,note,status,admin_note,created_at';
-  const fetchOrders = async (sets) => {   // SQL قديم بدون أعمدة جديدة (delivery / edited_at): نجرّب بأعمدة أقل
-    let r; for (const extra of sets) { r = await sb.from('orders').select(COLS + extra).order('id', { ascending: false }).limit(300); if (r.error?.code !== '42703') break; } return r;
+  const PAGE = 300, pages = useRef(1), turn = useRef(0), [more, setMore] = useState(false), [older, setOlder] = useState(false);
+  const fetchOrders = async (mod) => {   // SQL قديم بدون أعمدة جديدة (delivery / edited_at): نجرّب بأعمدة أقل
+    let r; for (const extra of [',delivery,edited_at', ',delivery', '']) { r = await mod(sb.from('orders').select(COLS + extra).order('id', { ascending: false })); if (r.error?.code !== '42703') break; } return r;
   };
-  const loadOrders = () => fetchOrders([',delivery,edited_at', ',delivery', ''])
-    .then(({ data, error }) => { setNet(!error || (error.code ? error.message : false)); if (error) return; setHist(data || []); setLoaded(true); });
+  const loadOrders = async () => {   // آخر 300 سطر (أو أكثر بعد «عرض طلبات أقدم») + أي طلب أقدم بيه عدسة بغداد تنتظر قرار المحل
+    const my = ++turn.current; let rows = [], full = false, error = null;
+    for (let i = 0; i < pages.current; i++) {
+      const last = rows.at(-1)?.id, r = await fetchOrders((q) => (last ? q.lt('id', last) : q).limit(PAGE));
+      if (r.error) { error = r.error; break; }
+      rows = rows.concat(r.data || []); full = r.data?.length === PAGE; if (!full) break;
+    }
+    if (!error && full) {
+      const tail = rows.at(-1).batch; if (rows.some((o) => o.batch !== tail)) rows = rows.filter((o) => o.batch !== tail);   // آخر طلب ممكن مقصوص: يجي كامل مع الأقدم
+      const p = await sb.from('orders').select('batch').eq('status', 'baghdad').lt('id', rows.at(-1).id).limit(200), have = new Set(rows.map((o) => o.batch));
+      const need = [...new Set((p.data || []).map((o) => o.batch))].filter((b) => !have.has(b)).slice(0, 40);
+      if (need.length) { const r = await fetchOrders((q) => q.in('batch', need)); if (!r.error) rows = rows.concat(r.data || []); }
+    }
+    if (my !== turn.current) return;   // وصل تحميل أحدث منه
+    setNet(!error || (error.code ? error.message : false)); if (error) return;
+    setHist(rows); setMore(full); setLoaded(true);
+  };
+  const loadOlder = async () => { setOlder(true); pages.current++; await loadOrders(); setOlder(false); };
+  const again = (g) => {   // تكرار طلب سابق: عدساته (عدا الملغاة) تنضاف للقائمة، ويراجعها المحل قبل الإرسال
+    const ls = g.filter((o) => o.status !== 'cancelled').map((o) => ({ type: o.type, sph: +o.sph, cyl: +o.cyl, axis: o.axis ?? null, add: +o.add_pw || 0, qty: o.qty, eye: o.eye ?? null, note: '' })).filter(okLine);
+    if (!ls.length) return toast('ما أكو عدسات تنعاد بهذا الطلب');
+    setCart((c) => [...c, ...ls]); setTab('new'); go('sum'); toast('انضافت العدسات للقائمة، راجعها وأرسل');
+  };
   useEffect(() => {
     if (!shop) return; load();
     return startPoll(sync, 20000);   // ما يتراكم، تأخير عشوائي، وتراجع عند الفشل، ويتحقق فوراً لما ترجع للتطبيق
@@ -91,7 +115,7 @@ export default function Orders() {
   useEffect(() => { if (tab === 'notices' && shop && maxId > seen) { setSeen('shop-' + shop.id, maxId); setSeenS(maxId); } }, [tab, maxId, seen, shop]);
   // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
   const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePushShop); } else unregisterPush(); };
-  const out = async () => { await unregisterPush(); await sb.auth.signOut(); router.replace('/'); };
+  const out = async () => { await unregisterPush(); await signOut(); router.replace('/'); };
   const goMine = (f) => { setMf(f); setTab('mine'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
 
@@ -114,6 +138,7 @@ export default function Orders() {
   const copy = async () => { try { await navigator.clipboard.writeText(listText()); toast('تم نسخ القائمة'); } catch { prompt('انسخ القائمة', listText()); } };
   const send = async () => {
     if (!cart.length || busy || !shop) return;
+    if (cart.length > 200) return setErr('الطلب الواحد أقصى شي 200 سطر، قسّمه على طلبين');
     if (!cart.every(okLine)) return setErr('في سطر غير صحيح بالقائمة، احذفه وأضفه من جديد');
     setBusy(true);
     const sig = JSON.stringify([cart, gnote.trim(), delivery]);
@@ -127,7 +152,7 @@ export default function Orders() {
     if (ex.error) error = ex.error;
     else if (!ex.data?.length) ({ error } = await sb.from('orders').insert(rows));   // إذا انحفظت سابقاً لا تُدخل مرة ثانية
     setBusy(false);
-    if (error) return setErr(navigator.onLine === false ? 'ماكو إنترنت. القائمة محفوظة، أرسلها لما يرجع الاتصال' : 'تعذّر إرسال الطلب، حاول مرة ثانية');
+    if (error) return setErr(navigator.onLine === false ? 'ماكو إنترنت. القائمة محفوظة، أرسلها لما يرجع الاتصال' : arErr(error, 'تعذّر إرسال الطلب، حاول مرة ثانية'));
     try { localStorage.removeItem(PEND); } catch {}
     setCart([]); setGnote(''); setDelivery(''); setErr(''); setView('home'); load(); toast('تم إرسال الطلب'); goMine('all');
   };
@@ -147,6 +172,7 @@ export default function Orders() {
     </div>
     {askOut && <Confirm title="تسجيل الخروج" text="هل تريد تسجيل الخروج من حسابك؟" ok="تأكيد الخروج" cancel="إلغاء" onOk={() => { setAskOut(false); out(); }} onCancel={() => setAskOut(false)} />}
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
+    {!shop && off && <p className="err errbar">ماكو اتصال. نعيد المحاولة تلقائياً، وحسابك وقائمتك محفوظة</p>}
     {net !== true && <p className="err errbar" onClick={load}>{net === false ? 'تعذّر تحميل الطلبات، تأكد من الإنترنت. يعيد المحاولة تلقائياً (اضغط للتحديث)'
       : `تعذّر تحميل الطلبات: ${net} — قاعدة البيانات تحتاج تحديث (ملف supabase/schema.sql)، بلّغ إدارة المعرض`}</p>}
 
@@ -158,12 +184,12 @@ export default function Orders() {
         <button className="stat" onClick={() => goMine('all')}><b>{cnt('confirmed')}</b><span>مثبّتة من بغداد</span></button>
       </div>
       {err && <p className="err errbar" onClick={() => setErr('')}>{err}</p>}
-      <History hist={hist} f={mf} setF={setMf} reload={load} setErr={setErr} onToast={toast} />
+      <History hist={hist} f={mf} setF={setMf} reload={load} setErr={setErr} onToast={toast} more={more} older={older} onOlder={loadOlder} onAgain={again} />
       <p className="foot"><Link href="/privacy/">سياسة الخصوصية</Link></p>
     </>}
 
     {tab === 'settings' && <>{err && <p className="err errbar" onClick={() => setErr('')}>{err}</p>}
-      <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushShop)} save={savePushShop} onLogout={() => setAskOut(true)} /></>}
+      <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushShop)} save={savePushShop} onLogout={() => setAskOut(true)}>{shop && <PassCard shop={shop} />}</Settings></>}
 
     {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button><NoticeList items={notices} seen={seen} /></>)}
 
@@ -207,7 +233,7 @@ export default function Orders() {
       {!groups.length && <div className="card"><p className="m">القائمة فاضية. ارجع واختر نوع عدسة.</p></div>}
       {cart.length > 0 && <div className="card sumlist">   {/* كل نوع: عنوان وتحته الدرجات بينها / والعدد مقابلها */}
         <TypeGroups rows={cart.map((o, i) => [o, i])} of={([o]) => o.type} className="rows plain">{([o, i]) =>
-          <li key={i} className="srow"><Line o={{ ...o, add_pw: o.add }} /><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></li>}</TypeGroups></div>}
+          <li key={i} className="srow"><Line o={{ ...o, add_pw: o.add }} /><QtyEdit qty={o.qty} onSave={(n) => setCart((c) => c.map((x, j) => (j === i ? { ...x, qty: n } : x)))} /><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></li>}</TypeGroups></div>}
       {cart.length > 0 && <div className="card dlv">
         <label className="chk"><input type="checkbox" checked={delivery === 'second'} onChange={(e) => setDelivery(e.target.checked ? 'second' : '')} /><Truck className="ic" /> طلب توصيل مباشر<small className="fee">بعد العصر · 3000 د.ع</small></label></div>}
       {cart.length > 0 && <div className="card"><label>ملاحظة على الطلب كله</label><input maxLength="120" placeholder="مثال: مستعجل" value={gnote} onChange={(e) => setGnote(e.target.value)} />

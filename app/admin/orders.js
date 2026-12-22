@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { STATUS, groupBatches, lineText, shortOf } from '@/lib/status';
-import { TYPES, sortLenses, lensCmp } from '@/lib/lenses';
+import { TYPES, sortLenses, lensCmp, digitsOf } from '@/lib/lenses';
 import { Search, Ban, Trash, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
 import { deliveryLabel } from '@/lib/delivery';
@@ -12,8 +12,12 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll, isAdmi
   const [open, setOpen] = useState({}), [q, setQ] = useState(''), [range, setRange] = useState('all'), [type, setType] = useState(''), [copied, setCopied] = useState(false), [cancel, setCancel] = useState(null);
   const act = async (fn, args) => { if (await call(fn, args)) reload(); else reload(); };   // حتى لو فشل (مثلاً السطر تغيّر) نحدّث العرض
 
+  // كل السطور اللي بعدها قيد المراجعة بهذا الطلب = متوفرة، بضغطة وحدة. أحدث وقت شفناه يكفي: السيرفر يرفض إذا المحل عدّل بعده
+  const allOk = (g) => { const n = g.filter((o) => o.status === 'new'), last = n.reduce((a, o) => (!a.updated_at || o.updated_at > a.updated_at ? o : a), n[0]);
+    return act('admin_set_order_status', { p_ids: n.map((o) => o.id), p_status: 'available', ...ver(last) }); };
+
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase(), d = s.replace(/\D/g, '');
+    const s = q.trim().toLowerCase(), d = digitsOf(s);
     const from = range === 'day' ? startOfDay() : range === 'week' ? Date.now() - 7 * 864e5 : 0;
     return rows.filter((o) => new Date(o.created_at).getTime() >= from && (!type || o.type === type) &&
       (!s || o.shop_name.toLowerCase().includes(s) || (d && o.shop_whatsapp.includes(d))));
@@ -57,6 +61,7 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll, isAdmi
           <div className="m">واتساب: <a dir="ltr" href={`https://wa.me/${sh.wa}`} target="_blank" rel="noreferrer">{sh.wa}</a></div>
           {sh.batches.map((g) => (<div key={g[0].batch}>
             <div className="batch-h"><span className="m">{new Date(g[0].created_at).toLocaleString('ar-IQ')}</span>{g[0].delivery && <span className={'chip dl ' + g[0].delivery}>🚚 {deliveryLabel(g[0].delivery)}</span>}
+              {g.filter((o) => o.status === 'new').length > 1 && <button className="sm allok" onClick={() => allOk(g)}>الكل متوفر ({g.filter((o) => o.status === 'new').length})</button>}
               {isAdmin && <button className="ib sm-ib danger" title="حذف الطلب كله" aria-label="حذف الطلب كله" onClick={() => delIds(g.map((o) => o.id), 'هذا الطلب بكل عدساته')}><Trash /></button>}</div>
             <TypeGroups rows={sortLenses(g)}>{(o) => (<li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />

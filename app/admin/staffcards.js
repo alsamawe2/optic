@@ -33,14 +33,14 @@ export function StaffCard({ adminKey }) {
   </div>);
 }
 
-export function KeyCard({ adminKey }) {
+export function KeyCard({ adminKey, onDone }) {
   const [k, setK] = useState(''), [err, setErr] = useState(''), [ok, setOk] = useState(''), [busy, setBusy] = useState(false);
   const go = async (e) => {
     e.preventDefault(); setErr(''); setOk(''); setBusy(true);
     const { error } = await sb.rpc('admin_change_key', { p_key: adminKey, p_new: k });
     setBusy(false);
     if (error) return setErr(error.code === 'PGRST202' ? 'شغّل ملف schema.sql الجديد أولاً' : msg(error, 'تعذّر تغيير المفتاح'));
-    setOk('تم تغيير مفتاح المدير. باقي الجلسات (والمشرفون الداخلين) انتهت.'); setK('');
+    setOk('تم تغيير مفتاح المدير. باقي الجلسات (والمشرفون الداخلين) انتهت.'); setK(''); onDone?.();
   };
   return (<div className="card"><b>مفتاح المدير</b>
     <p className="m" style={{ margin: '2px 0 8px' }}>اختر مفتاح طويل (12 حرف أو أكثر). إذا مفتاحك الحالي قصير غيّره.</p>

@@ -111,8 +111,9 @@ create or replace function admin_reset_password(p_key text, p_whatsapp text, p_p
 language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform _chk(p_key);
-  if length(p_password) < 6 then raise exception 'كلمة السر قصيرة'; end if;
-  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')) where email = p_whatsapp || '@optic.shop';
+  if length(coalesce(p_password, '')) < 6 then raise exception 'كلمة السر قصيرة'; end if;
+  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')) where email = p_whatsapp || '@optic.shop' and id in (select id from shops);
+  if not found then raise exception 'ما أكو حساب محل بهذا الرقم'; end if;   -- قبل: كانت تنجح بصمت بدون ما تغيّر شي
 end $$;
 grant execute on function admin_add_shop(text,uuid,text,text), admin_reset_password(text,text,text) to anon, authenticated;
 
@@ -130,7 +131,7 @@ create or replace function admin_update_shop(p_key text, p_id uuid, p_name text,
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
-  if length(trim(p_name)) = 0 or length(p_whatsapp) < 10 then raise exception 'بيانات غير صحيحة'; end if;
+  if length(trim(coalesce(p_name, ''))) = 0 or length(coalesce(p_whatsapp, '')) < 10 then raise exception 'بيانات غير صحيحة'; end if;
   update shops set name = trim(p_name), whatsapp = p_whatsapp where id = p_id;
   update auth.users set email = p_whatsapp || '@optic.shop' where id = p_id;
   begin
@@ -417,6 +418,9 @@ alter table push_tokens add column if not exists tone smallint not null default 
 alter table push_tokens drop constraint if exists push_tokens_tone_chk;
 alter table push_tokens add constraint push_tokens_tone_chk check (tone between 1 and 5);
 
+-- الجهاز مربوط بالمشرف: حذف المشرف يشيل جهازه، فما تبقى توصله إشعارات الطلبات بعد حذفه
+alter table push_tokens add column if not exists staff_id uuid references staff on delete cascade;
+
 drop function if exists save_push_token(text,text);
 drop function if exists admin_save_push_token(text,text,text);
 create or replace function save_push_token(p_token text, p_platform text, p_tone int default 1) returns void
@@ -425,15 +429,17 @@ begin
   if not exists (select 1 from shops where id = auth.uid()) then raise exception 'سجّل دخول أولاً'; end if;
   if p_token is null or length(p_token) not between 20 and 4096 or p_token !~ '^[A-Za-z0-9:_.-]+$' then raise exception 'توكن الجهاز غير صالح'; end if;
   insert into push_tokens(token, shop_id, is_admin, platform, tone) values (p_token, auth.uid(), false, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
-  on conflict (token) do update set shop_id = excluded.shop_id, is_admin = false, platform = excluded.platform, tone = excluded.tone, updated_at = now();
+  on conflict (token) do update set shop_id = excluded.shop_id, is_admin = false, staff_id = null, platform = excluded.platform, tone = excluded.tone, updated_at = now();
 end $$;
 create or replace function admin_save_push_token(p_key text, p_token text, p_platform text, p_tone int default 1) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_sid uuid;
 begin
   perform _chk(p_key);
+  select sid into v_sid from admin_sessions where h = encode(digest(p_key, 'sha256'), 'hex');
   if p_token is null or length(p_token) not between 20 and 4096 or p_token !~ '^[A-Za-z0-9:_.-]+$' then raise exception 'توكن الجهاز غير صالح'; end if;
-  insert into push_tokens(token, shop_id, is_admin, platform, tone) values (p_token, null, true, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
-  on conflict (token) do update set shop_id = null, is_admin = true, platform = excluded.platform, tone = excluded.tone, updated_at = now();
+  insert into push_tokens(token, shop_id, is_admin, staff_id, platform, tone) values (p_token, null, true, v_sid, left(p_platform, 20), least(5, greatest(1, coalesce(p_tone, 1))))
+  on conflict (token) do update set shop_id = null, is_admin = true, staff_id = excluded.staff_id, platform = excluded.platform, tone = excluded.tone, updated_at = now();
 end $$;
 create or replace function drop_push_token(p_token text) returns void
 language sql security definer set search_path = public as $$ delete from push_tokens where token = p_token; $$;
@@ -579,7 +585,7 @@ begin
            count(distinct o.batch),
            coalesce(sum(o.qty) filter (where o.status <> 'cancelled'), 0)::bigint,
            coalesce(sum(o.qty) filter (where o.status = 'cancelled'), 0)::bigint,
-           count(distinct o.batch) filter (where o.delivery = 'second'),
+           count(distinct o.batch) filter (where o.delivery = 'second' and o.status <> 'cancelled'),   -- الطلب الملغي كله ما تنحسب أجرته
            max(o.created_at)
       from shops s left join orders o on o.shop_id = s.id and (p_from is null or o.created_at >= p_from)
      group by s.id order by 5 desc, 6 desc, s.name;
@@ -596,7 +602,7 @@ begin
     'orders',   (select count(distinct batch) from o),
     'lenses',   coalesce((select sum(qty) from o where status <> 'cancelled'), 0),
     'cancelled', coalesce((select sum(qty) from o where status = 'cancelled'), 0),
-    'second',   (select count(distinct batch) from o where delivery = 'second'),
+    'second',   (select count(distinct batch) from o where delivery = 'second' and status <> 'cancelled'),
     'first_order', (select min(created_at) from o),
     'last_order',  (select max(created_at) from o),
     'by_type',  coalesce((select jsonb_agg(jsonb_build_object('type', type, 'lenses', q) order by q desc, type)
@@ -656,6 +662,7 @@ begin
   end loop;
   insert into app_config values ('admin_key_hash', crypt(p_new, gen_salt('bf', 10))) on conflict (key) do update set value = excluded.value;
   delete from admin_sessions where h <> encode(digest(p_key, 'sha256'), 'hex');
+  delete from push_tokens where is_admin;   -- الأجهزة القديمة ما توصلها إشعارات الإدارة بعد تغيير المفتاح (كل جهاز يتسجل من جديد عند الدخول)
 end $$;
 
 -- وضع الموافقة: المحل اللي يسجّل بنفسه ينفتح حسابه معطّلاً لحد ما المدير يفعّله (افتراضياً مطفي)

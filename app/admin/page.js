@@ -79,11 +79,17 @@ export default function Admin() {
     let k = ''; try { k = sessionStorage.getItem('ak') || ''; setSound(alertsOn()); } catch {}
     if (!k) return router.replace('/');
     setKey(k); setSeenS(getSeen('admin'));
-    sb.rpc('admin_me', { p_key: k }).then(({ data, error }) => {   // الرتبة من السيرفر. قاعدة قديمة = مدير مثل قبل
+    let stop = false, t = 0;
+    const who = (n = 0) => sb.rpc('admin_me', { p_key: k }).then(({ data, error }) => {   // الرتبة من السيرفر
+      if (stop) return;
       if (error && /مفتاح/.test(error.message)) return out(k);
-      setMe(!error && data ? data : { r: 'admin', n: 'المدير', legacy: true });
+      if (!error && data) return setMe(data);
+      if (error?.code === 'PGRST202') return setMe({ r: 'admin', n: 'المدير', legacy: true });   // قاعدة قديمة = مدير مثل قبل
+      t = setTimeout(() => who(n + 1), Math.min(30000, 2000 * 2 ** n));   // انقطاع: نعيد المحاولة وما نفترض أنه مدير
     });
+    who();
     reload(k).then((r) => { if (r === 'bad') return out(k); if (r === 'ok' && alertsOn()) registerPush(savePushAdmin(k)); });
+    return () => { stop = true; clearTimeout(t); };
   }, []); // eslint-disable-line
   useEffect(() => {   // إشعار Firebase وصل والتطبيق مفتوح: حدّث فوراً. الضغط على الإشعار: افتح الطلبات
     const r = () => sync(), o = () => setTab('orders');
@@ -146,7 +152,7 @@ export default function Admin() {
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
     {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={sync} f={of} setF={setOf} onAll={loadAll} isAdmin={isAdmin} />}
     {shops && tab === 'settings' && <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushAdmin(key))} save={savePushAdmin(key)} onLogout={() => setAskOut(true)}>
-      {isAdmin && !me?.legacy && <><ApproveCard adminKey={key} on={!!me?.approve} onChange={(v) => setMe((m) => ({ ...m, approve: v }))} /><KeyCard adminKey={key} /><StaffCard adminKey={key} /></>}
+      {isAdmin && !me?.legacy && <><ApproveCard adminKey={key} on={!!me?.approve} onChange={(v) => setMe((m) => ({ ...m, approve: v }))} /><KeyCard adminKey={key} onDone={() => alertsOn() && registerPush(savePushAdmin(key))} /><StaffCard adminKey={key} /></>}
     </Settings>}
     {shops && tab === 'notices' && <>
       <button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button>

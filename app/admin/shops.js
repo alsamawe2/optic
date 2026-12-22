@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { sb, tempClient, emailOf } from '@/lib/supabase';
-import { normPhone, sortLenses } from '@/lib/lenses';
+import { normPhone, digitsOf, sortLenses } from '@/lib/lenses';
 import { STATUS, groupBatches } from '@/lib/status';
 import { Edit, Trash, Info, Ban, Play, Search, Plus } from '../icons';
 import Line, { TypeGroups } from '../line';
@@ -16,7 +16,7 @@ export default function AdminShops({ shops, rows, call, reload, setE, isAdmin = 
     return m;
   }, [rows]);
   const list = shops.filter((s) => (flt === 'all' || (flt === 'off') === s.disabled) &&
-    (!q.trim() || s.name.toLowerCase().includes(q.trim().toLowerCase()) || (q.replace(/\D/g, '') && s.whatsapp.includes(q.replace(/\D/g, '')))));
+    (!q.trim() || s.name.toLowerCase().includes(q.trim().toLowerCase()) || (digitsOf(q) && s.whatsapp.includes(digitsOf(q)))));
   const act = async (fn, args) => { if (await call(fn, args)) reload(); };
   const del = (s) => confirm(`حذف "${s.name}" نهائياً مع كل طلباته؟`) && act('admin_delete_shop', { p_id: s.id });
   const toggle = (s) => confirm(s.disabled ? `إعادة تفعيل "${s.name}"؟` : `تعطيل "${s.name}"؟ ما يقدر يدخل ولا يرسل طلبات، وتبقى بياناته.`) && act('admin_set_shop_disabled', { p_id: s.id, p_disabled: !s.disabled });
