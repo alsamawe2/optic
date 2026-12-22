@@ -186,7 +186,7 @@ language sql immutable as $$
      and (left(p_type, 3) not in ('cl_','ac_') or p_cyl = 0) and (left(p_type, 3) <> 'ac_' or p_sph = 0)   -- لاصقة: SPH فقط. مستلزمات (ac_): عدد فقط
      and p_cyl between -6 and 6 and mod(p_cyl * 4, 1) = 0
      and case when p_type in ('bifocal','freelux') then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
-     and case when p_type in ('bifocal','freelux') and p_cyl <> 0 then p_axis between 0 and 180 else p_axis is null end
+     and case when p_type in ('bifocal','freelux','white_glass','blue_rise','photo_brown') and p_cyl <> 0 then coalesce(p_axis between 0 and 180, false) else p_axis is null end
 $$;
 
 -- المحل المعطّل ما يقدر يرسل طلب، والطلب لازم يكون بدرجات صحيحة
