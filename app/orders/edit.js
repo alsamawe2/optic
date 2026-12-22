@@ -47,8 +47,8 @@ export default function EditOrder({ lines, onClose, onSaved }) {
         const x = d[o.id], t = typeOf(o.type);
         if (!x) return <div className="el-ro" key={o.id}><Line o={o} /><span className="m">تمت مراجعتها: لا يمكن تعديلها</span></div>;
         return (<div className={'el' + (x.del ? ' gone' : '')} dir="ltr" key={o.id}>
-          <label>SPH<select value={x.sph} disabled={x.del} onChange={(e) => set(o.id, { sph: +e.target.value })}>{SPH.map(opt)}</select></label>
-          <label>CYL<select value={x.cyl} disabled={x.del} onChange={(e) => set(o.id, { cyl: +e.target.value, ...(+e.target.value === 0 && { axis: '' }) })}>{CYL.map(opt)}</select></label>
+          {t.kind !== 'item' && <label>SPH<select value={x.sph} disabled={x.del} onChange={(e) => set(o.id, { sph: +e.target.value })}>{SPH.map(opt)}</select></label>}
+          {!t.kind && <label>CYL<select value={x.cyl} disabled={x.del} onChange={(e) => set(o.id, { cyl: +e.target.value, ...(+e.target.value === 0 && { axis: '' }) })}>{CYL.map(opt)}</select></label>}
           {t.hasAxis && <label>AXIS<input inputMode="numeric" aria-label="AXIS" value={x.axis} disabled={x.del || x.cyl === 0} placeholder={x.cyl === 0 ? '—' : '0-180'} onChange={(e) => set(o.id, { axis: normDigits(e.target.value) })} /></label>}
           {t.hasAdd && <label>ADD<select value={x.add} disabled={x.del} onChange={(e) => set(o.id, { add: +e.target.value })}>{ADD.map(opt)}</select></label>}
           <label>العدد<input inputMode="numeric" aria-label="العدد" maxLength={3} placeholder="1" value={x.qty} disabled={x.del} onFocus={(e) => e.target.select()} onChange={(e) => set(o.id, { qty: normDigits(e.target.value) })} /></label>

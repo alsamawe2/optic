@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { STATUS, groupBatches, shortOf } from '@/lib/status';
-import { TYPES } from '@/lib/lenses';
+import { TYPES, countText } from '@/lib/lenses';
 import { sb, arErr } from '@/lib/supabase';
 import { Check, X, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
@@ -30,7 +30,7 @@ export default function History({ hist, f, setF, reload, setErr, onToast, more, 
       const cnt = Object.keys(STATUS).map((k) => [k, g.filter((o) => o.status === k).length]).filter(([, n]) => n);
       return (<div className="card acc" key={b}>
         <button className="acc-h" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [b]: !isOpen })}>
-          <span className="grow"><b>{new Date(g[0].created_at).toLocaleDateString('ar-IQ')}</b><span className="m"> · {new Date(g[0].created_at).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })} · {g.length} عدسة</span></span>
+          <span className="grow"><b>{new Date(g[0].created_at).toLocaleDateString('ar-IQ')}</b><span className="m"> · {new Date(g[0].created_at).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })} · {countText(g, () => 1)}</span></span>
           {g[0].delivery && <span className={'chip dl ' + g[0].delivery} title={deliveryLabel(g[0].delivery)}>🚚</span>}
           {cnt.map(([k, n]) => <span key={k} className={'chip ' + STATUS[k].cls}>{n}</span>)}
           <Chev className={'chev' + (isOpen ? ' up' : '')} />

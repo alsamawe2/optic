@@ -270,3 +270,5 @@ button{line-height:1.45}input,select,textarea{line-height:1.5}
 .qedit{flex:none;width:48px;min-width:0;padding:7px 0;text-align:center}
 .againb{margin:0 0 8px}.hacts{display:flex;gap:8px;flex-wrap:wrap}.batch-h{gap:6px;flex-wrap:wrap}.batch-h .allok{margin-inline-start:auto;padding:5px 10px;font-size:.8rem}
 .forgot{margin:12px 0 0;text-align:center}
+/* عناوين أقسام المنتجات */
+.sech{font-size:1.05rem;margin:18px 0 8px}section:first-of-type>.sech{margin-top:6px}

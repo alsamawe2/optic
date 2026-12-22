@@ -6,7 +6,7 @@ export default function Line({ o, withType }) {
   const short = o.status === 'baghdad' || (o.status === 'confirmed' && o.short_qty > 0) ? shortOf(o) : 0;
   return (<div className="ln">
     {withType && <div className="ln-top"><b>{typeOf(o.type)?.label || o.type}</b></div>}
-    <div className="rxl"><span className="rxv" dir="ltr">{rxSlash(o)}</span><span className="qn">عدد {o.qty}</span>
+    <div className="rxl">{rxSlash(o) && <span className="rxv" dir="ltr">{rxSlash(o)}</span>}<span className="qn">عدد {o.qty}</span>
       {o.edited_at && <span className="chip edt" title={'عُدّل ' + new Date(o.edited_at).toLocaleString('ar-IQ')}>معدّل</span>}
       {o.eye && <span className={'eyeb ' + (o.eye === 'R' ? 'r' : 'l')}>{o.eye === 'R' ? 'يمين' : 'يسار'}</span>}
       {short > 0 && short < o.qty && <span className="short">متوفر {o.qty - short} · نقص {short}</span>}

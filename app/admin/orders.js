@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { STATUS, groupBatches, lineText, shortOf } from '@/lib/status';
-import { TYPES, sortLenses, lensCmp, digitsOf } from '@/lib/lenses';
+import { TYPES, sortLenses, lensCmp, digitsOf, countText } from '@/lib/lenses';
 import { Search, Ban, Trash, Chev } from '../icons';
 import Line, { TypeGroups } from '../line';
 import { deliveryLabel } from '@/lib/delivery';
@@ -53,7 +53,7 @@ export default function AdminOrders({ rows, call, reload, f, setF, onAll, isAdmi
       return (<div className="card acc" key={sh.id}>
         <button className="acc-h" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sh.id]: !isOpen })}>
           <span className="avatar">{sh.name.trim().charAt(0)}</span>
-          <span className="grow"><b>{sh.name}</b><span className="m"> · {lines.length} عدسة</span></span>
+          <span className="grow"><b>{sh.name}</b><span className="m"> · {countText(lines, () => 1)}</span></span>
           {nNew > 0 && <i className="badge">{nNew} جديد</i>}{nBag > 0 && <i className="badge bag">{nBag} بغداد</i>}
           <Chev className={'chev' + (isOpen ? ' up' : '')} />
         </button>

@@ -18,11 +18,12 @@ import { beep } from '@/lib/beep';
 import { sb, signOut, arErr } from '@/lib/supabase';
 import { useShop } from '@/lib/useShop';
 import { useBack } from '@/lib/back';
-import { TILES, RANGE, SPH, CYL, ADD, fmt, rxText, typeOf, tileOfType, valid, qtyErr, qtyVal, normDigits } from '@/lib/lenses';
+import { TILES, SECTIONS, byType, kindOf, countText, RANGE, SPH, CYL, ADD, fmt, rxText, typeOf, tileOfType, valid, qtyErr, qtyVal, normDigits } from '@/lib/lenses';
 // سطر سلة سليم: نوع معروف + درجات ضمن النطاق + عدد 1..999 (نفس فحص قاعدة البيانات)
 const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye == null || o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
   && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && (t.hasAxis && o.cyl !== 0 ? valid(o.axis, RANGE.axis) : o.axis == null)
-  && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
+  && (!t.kind || o.cyl === 0) && (t.kind !== 'item' || o.sph === 0) && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
+const NEW_TYPES = /^(cl_|ac_|blue_rise|photo_brown|white_glass)/;   // قاعدة قديمة ترفضها
 const PEND = 'pend-v1';   // دفعة قيد الإرسال: تمنع تكرار الطلب إذا انقطع الرد بعد نجاح الحفظ
 const rx0 = () => ({ sph: 0, cyl: 0, axis: '', add: ADD[0], qty: '1' });   // qty نص: يسمح بالمسح والكتابة بحرية
 const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;
@@ -31,7 +32,7 @@ const uuid = () => crypto.randomUUID ? crypto.randomUUID() : ([1e7] + -1e3 + -4e
 
 export default function Orders() {
   const router = useRouter(), [shop, off] = useShop();
-  const [tab, setTab] = useState('new'), [view, setView] = useState('home'), [cur, setCur] = useState('bifocal'), [color, setColor] = useState('blue');
+  const [tab, setTab] = useState('new'), [view, setView] = useState('home'), [cur, setCur] = useState('multi'), [color, setColor] = useState('green');
   const [rx, setRx] = useState(rx0()), [note, setNote] = useState(''), [gnote, setGnote] = useState('');
   const qtyRef = useRef(null), [delivery, setDelivery] = useState(''), [askOut, setAskOut] = useState(false);
   const [cart, setCart] = useState([]), [hist, setHist] = useState([]), [loaded, setLoaded] = useState(false), [err, setErr] = useState('');
@@ -128,13 +129,13 @@ export default function Orders() {
     if (qe) { setErr(qe); qtyRef.current?.focus(); return; }
     const axis = needAxis ? Number(rx.axis) : null;
     if (needAxis && (rx.axis === '' || !valid(axis, RANGE.axis))) return setErr('اكتب المحور (AXIS) من 0 إلى 180');
-    const item = { type: dbType, sph: rx.sph, cyl: rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: qtyVal(rx.qty), note };
-    setErr(''); setCart([...cart, item]); setNote(''); toast('أُضيفت العدسة للقائمة');
+    const item = { type: dbType, sph: t.kind === 'item' ? 0 : rx.sph, cyl: t.kind ? 0 : rx.cyl, axis, add: t.hasAdd ? rx.add : 0, qty: qtyVal(rx.qty), note };
+    setErr(''); setCart([...cart, item]); setNote(''); toast(t.kind === 'item' ? 'أُضيف للقائمة' : 'أُضيفت العدسة للقائمة');
     setRx(rx0());   // تصفير الدرجات والعدد للعدسة الجاية
   };
-  const groups = []; cart.forEach((o, i) => { let g = groups.find((x) => x.type === o.type); if (!g) groups.push(g = { type: o.type, rows: [] }); g.rows.push([o, i]); });
-  const listText = () => `طلب عدسات من ${shop?.name || ''}\n` + groups.map((g) => `\n${typeOf(g.type).label}:\n` + g.rows.map(([o]) =>
-    `  ${rxText(o)}`).join('\n')).join('\n') + `\n\nالمجموع: ${total} عدسة${delivery ? `\nالتوصيل: ${deliveryLabel(delivery)}` : ''}${gnote ? `\nملاحظة: ${gnote}` : ''}`;
+  const groups = byType(cart.map((o, i) => [o, i]), ([o]) => o.type).map(([type, rows]) => ({ type, rows }));
+  const listText = () => `طلب من ${shop?.name || ''}\n` + groups.map((g) => `\n${typeOf(g.type).label}:\n` + g.rows.map(([o]) =>
+    `  ${rxText(o)}`).join('\n')).join('\n') + `\n\nالمجموع: ${countText(cart)}${delivery ? `\nالتوصيل: ${deliveryLabel(delivery)}` : ''}${gnote ? `\nملاحظة: ${gnote}` : ''}`;
   const copy = async () => { try { await navigator.clipboard.writeText(listText()); toast('تم نسخ القائمة'); } catch { prompt('انسخ القائمة', listText()); } };
   const send = async () => {
     if (!cart.length || busy || !shop) return;
@@ -152,6 +153,7 @@ export default function Orders() {
     if (ex.error) error = ex.error;
     else if (!ex.data?.length) ({ error } = await sb.from('orders').insert(rows));   // إذا انحفظت سابقاً لا تُدخل مرة ثانية
     setBusy(false);
+    if (error?.code === '42501' && cart.some((o) => NEW_TYPES.test(o.type))) return setErr('الأنواع الجديدة تحتاج تحديث قاعدة البيانات (ملف schema.sql)، بلّغ الإدارة. قائمتك محفوظة');
     if (error) return setErr(navigator.onLine === false ? 'ماكو إنترنت. القائمة محفوظة، أرسلها لما يرجع الاتصال' : arErr(error, 'تعذّر إرسال الطلب، حاول مرة ثانية'));
     try { localStorage.removeItem(PEND); } catch {}
     setCart([]); setGnote(''); setDelivery(''); setErr(''); setView('home'); load(); toast('تم إرسال الطلب'); goMine('all');
@@ -194,11 +196,11 @@ export default function Orders() {
     {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button><NoticeList items={notices} seen={seen} /></>)}
 
     {tab === 'new' && view === 'home' && <>
-      <p className="m" style={{ margin: '0 0 6px' }}>اختر نوع العدسة اللي تريده</p>
-      <div className="tiles">{TILES.map((x, i) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
+      <p className="m" style={{ margin: '0 0 6px' }}>اختر اللي تريده</p>
+      {SECTIONS.map(([sec, title]) => <section key={sec}><h2 className="sech">{title}</h2><div className="tiles">{TILES.filter((x) => kindOf(x.variants?.[0].key || x.key) === sec).map((x, i) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
         <button key={x.key} className="tile" style={{ '--ac': x.accent, animationDelay: `${i * 60}ms` }} onClick={() => { setCur(x.key); go('type'); }}>
-          <Badge t={x} />{n > 0 && <i className="cnt">{n} بالطلب</i>}
-          <GlassesArt k={x.key} width={112} /><b>{x.label}</b><span className="en">{x.en}</span></button>); })}</div>
+          {x.badge && <Badge t={x} />}{n > 0 && <i className="cnt">{n} بالطلب</i>}
+          <GlassesArt k={x.key} width={112} /><b>{x.label}</b><span className="en">{x.en}</span></button>); })}</div></section>)}
     </>}
 
     {tab === 'new' && view === 'type' && <>
@@ -209,17 +211,17 @@ export default function Orders() {
       <div className="swit">{TILES.map((x) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
         <button key={x.key} className={x.key === cur ? 'on' : ''} onClick={() => setCur(x.key)}>{x.label}{n > 0 && <i className="badge">{n}</i>}</button>); })}</div>
       {tile.variants && <div className="card"><label>اللون</label><div className="seg big">{tile.variants.map((v) => <button key={v.color} className={color === v.color ? 'on ' + v.color : ''} onClick={() => setColor(v.color)}>{v.label}</button>)}</div></div>}
-      <div className="card rx"><table className="rxt" dir="ltr"><thead><tr><th>SPH</th><th>CYL</th>{t.hasAxis && <th>AXIS</th>}{t.hasAdd && <th>ADD</th>}<th>العدد</th></tr></thead>
+      <div className="card rx"><table className="rxt" dir="ltr"><thead><tr>{t.kind !== 'item' && <th>SPH</th>}{!t.kind && <th>CYL</th>}{t.hasAxis && <th>AXIS</th>}{t.hasAdd && <th>ADD</th>}<th>العدد</th></tr></thead>
         <tbody><tr>
-          <td><select aria-label="SPH" value={rx.sph} onChange={(x) => setR({ sph: +x.target.value })}>{SPH.map(num)}</select></td>
-          <td><select aria-label="CYL" value={rx.cyl} onChange={(x) => setR({ cyl: +x.target.value, ...(+x.target.value === 0 && { axis: '' }) })}>{CYL.map(num)}</select></td>
+          {t.kind !== 'item' && <td><select aria-label="SPH" value={rx.sph} onChange={(x) => setR({ sph: +x.target.value })}>{SPH.map(num)}</select></td>}
+          {!t.kind && <td><select aria-label="CYL" value={rx.cyl} onChange={(x) => setR({ cyl: +x.target.value, ...(+x.target.value === 0 && { axis: '' }) })}>{CYL.map(num)}</select></td>}
           {t.hasAxis && <td><input aria-label="AXIS" type="number" inputMode="numeric" min="0" max="180" placeholder={needAxis ? '0-180' : '—'} disabled={!needAxis}
             value={rx.axis} onChange={(x) => setR({ axis: x.target.value === '' ? '' : String(Math.min(180, Math.max(0, parseInt(x.target.value) || 0))) })} /></td>}
           {t.hasAdd && <td><select aria-label="ADD" value={rx.add} onChange={(x) => setR({ add: +x.target.value })}>{ADD.map(num)}</select></td>}
           <td><input ref={qtyRef} aria-label="العدد" inputMode="numeric" pattern="[0-9]*" maxLength={3} autoComplete="off" placeholder="1" value={rx.qty} onFocus={(e) => e.target.select()} onChange={(x) => { setR({ qty: normDigits(x.target.value) }); setErr(''); }} /></td>
         </tr></tbody></table>
         {t.hasAxis && <p className="m" style={{ margin: '4px 6px 0' }}>المحور (AXIS) يُكتب فقط إذا CYL مو صفر.</p>}</div>
-      <div className="card"><input maxLength="120" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
+      <div className="card"><input maxLength="120" placeholder={t.kind === 'contact' ? 'اللون أو ملاحظة (اختياري)' : 'ملاحظة (اختياري)'} value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
         {err && <p className="err">{err}</p>}</div>
       {cart.some((o) => tileOfType(o.type).key === cur) && <div className="card"><b>أضفت من {tile.label}</b>
         <TypeGroups rows={cart.map((o, i) => [o, i]).filter(([o]) => tileOfType(o.type).key === cur)} of={([o]) => o.type} heads={!!tile.variants} className="rows plain">{([o, i]) =>
@@ -229,8 +231,8 @@ export default function Orders() {
     {tab === 'new' && view === 'sum' && <>
       <button className="back" onClick={() => go('home')}>← إضافة نوع آخر</button>
       <div className="card sumh"><div><h2 style={{ margin: 0 }}>قائمة الطلب</h2><div className="m">{shop?.name} · {new Date().toLocaleDateString('ar-IQ')}</div></div>
-        <div className="tot"><b>{total}</b><span>عدسة</span></div></div>
-      {!groups.length && <div className="card"><p className="m">القائمة فاضية. ارجع واختر نوع عدسة.</p></div>}
+        <div className="tot"><b>{total}</b><span>{cart.some((o) => kindOf(o.type) === 'item') ? 'المجموع' : 'عدسة'}</span></div></div>
+      {!groups.length && <div className="card"><p className="m">القائمة فاضية. ارجع واختر اللي تريده.</p></div>}
       {cart.length > 0 && <div className="card sumlist">   {/* كل نوع: عنوان وتحته الدرجات بينها / والعدد مقابلها */}
         <TypeGroups rows={cart.map((o, i) => [o, i])} of={([o]) => o.type} className="rows plain">{([o, i]) =>
           <li key={i} className="srow"><Line o={{ ...o, add_pw: o.add }} /><QtyEdit qty={o.qty} onSave={(n) => setCart((c) => c.map((x, j) => (j === i ? { ...x, qty: n } : x)))} /><button className="ib sm-ib danger" aria-label="حذف" onClick={() => setCart(cart.filter((_, j) => j !== i))}><Trash /></button></li>}</TypeGroups></div>}
@@ -242,6 +244,6 @@ export default function Orders() {
         <p className="m" style={{ margin: '8px 0 0' }}>بعد الإرسال تصل القائمة للإدارة وتتابع حالتها من «طلباتي».</p></div>}
     </>}
 
-    {bar && <div className="cartbar"><div><b>{total} عدسة</b><span className="m"> · {cart.length} سطر · {groups.length} أنواع</span></div><button onClick={() => go('sum')}>عرض القائمة ←</button></div>}
+    {bar && <div className="cartbar"><div><b>{countText(cart)}</b><span className="m"> · {cart.length} سطر · {groups.length} أنواع</span></div><button onClick={() => go('sum')}>عرض القائمة ←</button></div>}
   </main>);
 }

@@ -180,8 +180,10 @@ drop policy if exists "own orders add" on orders;
 drop function if exists _rx_ok(text, numeric, numeric, numeric);
 create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric, p_axis int) returns boolean
 language sql immutable as $$
-  select p_type in ('photo_glass','multi','photo_multi','blocks_blue','blocks_green','photo_blocks_blue','photo_blocks_green','bifocal','freelux','white_plastic')
+  select p_type in ('multi','photo_multi','blocks_green','blocks_blue','photo_blocks_green','photo_blocks_blue','white_plastic','white_glass','photo_glass','blue_rise','photo_brown','bifocal','freelux',
+                    'cl_silver','cl_neo_cosmo','cl_freshlook','ac_spray','ac_solution','ac_cloth','ac_leather_case','ac_plastic_box')
      and p_sph between -20 and 20 and mod(p_sph * 4, 1) = 0
+     and (left(p_type, 3) not in ('cl_','ac_') or p_cyl = 0) and (left(p_type, 3) <> 'ac_' or p_sph = 0)   -- لاصقة: SPH فقط. مستلزمات (ac_): عدد فقط
      and p_cyl between -6 and 6 and mod(p_cyl * 4, 1) = 0
      and case when p_type in ('bifocal','freelux') then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
      and case when p_type in ('bifocal','freelux') and p_cyl <> 0 then p_axis between 0 and 180 else p_axis is null end
@@ -269,12 +271,16 @@ create or replace function _type_label(t text) returns text language sql immutab
   select case t when 'photo_glass' then 'فوتو زجاج' when 'multi' then 'ملتي' when 'photo_multi' then 'فوتو ملتي'
     when 'blocks_blue' then 'بلوكات أزرق' when 'blocks_green' then 'بلوكات أخضر' when 'photo_blocks_blue' then 'فوتو بلوكات أزرق'
     when 'photo_blocks_green' then 'فوتو بلوكات أخضر' when 'bifocal' then 'بايفوكل' when 'freelux' then 'فري لوكس'
-    when 'white_plastic' then 'بلاستيك أبيض' else t end $$;
+    when 'white_plastic' then 'بلاستيك أبيض'
+    when 'white_glass' then 'زجاج أبيض' when 'blue_rise' then 'بلورايز' when 'photo_brown' then 'فوتو براون'
+    when 'cl_silver' then 'Silver' when 'cl_neo_cosmo' then 'Neo Cosmo' when 'cl_freshlook' then 'FreshLook'
+    when 'ac_spray' then 'بخاخ تنظيف عدسات' when 'ac_solution' then 'محلول سائل' when 'ac_cloth' then 'قماش'
+    when 'ac_leather_case' then 'أغلفة جلد' when 'ac_plastic_box' then 'علب بلاستيك' else t end $$;
 create or replace function _pw(n numeric) returns text language sql immutable as $$
   select case when n > 0 then '+' else '' end || to_char(n, 'FM990.00') $$;
 create or replace function _rx_text(p_type text, p_sph numeric, p_cyl numeric, p_axis int, p_add numeric, p_qty int) returns text
 language sql immutable as $$
-  select _type_label(p_type) || ' | SPH ' || _pw(p_sph) || ' | CYL ' || _pw(p_cyl)
+  select _type_label(p_type) || case when left(p_type, 3) = 'ac_' then '' else ' | SPH ' || _pw(p_sph) end || case when left(p_type, 3) in ('ac_','cl_') then '' else ' | CYL ' || _pw(p_cyl) end
     || case when p_axis is not null then ' | AX ' || p_axis else '' end
     || case when p_add > 0 then ' | ADD ' || _pw(p_add) else '' end || ' | ×' || p_qty $$;
 
@@ -283,7 +289,7 @@ create or replace function orders_notice_new() returns trigger language plpgsql 
 begin
   insert into notices(target, title, body)
   select 'admin', 'طلب جديد من ' || s.name,
-         count(*) || ' سطر · ' || sum(n.qty) || ' عدسة' ||
+         count(*) || ' سطر' || coalesce(' · ' || sum(n.qty) filter (where left(n.type, 3) <> 'ac_') || ' عدسة', '') || coalesce(' · ' || sum(n.qty) filter (where left(n.type, 3) = 'ac_') || ' قطعة', '') ||
          coalesce(' · 🚚 ' || case max(n.delivery) when 'second' then 'توصيل بعد العصر (3000)' when 'daily' then 'توصيل اليوم' end, '')
     from nt n join shops s on s.id = n.shop_id group by s.name
    having not exists (select 1 from notices x where x.target = 'admin' and x.title = 'طلب جديد من ' || s.name and x.created_at > now() - interval '30 seconds');   -- يمنع الإغراق
@@ -576,17 +582,18 @@ grant execute on function shop_edit_order(uuid, jsonb, text, boolean) to authent
 -- العدسات الملغاة ما تنحسب ضمن «العدسات»، وتظهر لحالها. الطلب = دفعة (قائمة) المحل
 drop function if exists admin_accounts(text, timestamptz);
 create function admin_accounts(p_key text, p_from timestamptz default null)
-returns table(shop_id uuid, name text, whatsapp text, disabled boolean, orders bigint, lenses bigint, cancelled bigint, second_deliveries bigint, last_order timestamptz)
+returns table(shop_id uuid, name text, whatsapp text, disabled boolean, orders bigint, lenses bigint, cancelled bigint, second_deliveries bigint, last_order timestamptz, items bigint)
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk_admin(p_key);
   return query
     select s.id, s.name, s.whatsapp, s.disabled,
            count(distinct o.batch),
-           coalesce(sum(o.qty) filter (where o.status <> 'cancelled'), 0)::bigint,
+           coalesce(sum(o.qty) filter (where o.status <> 'cancelled' and left(o.type, 3) <> 'ac_'), 0)::bigint,
            coalesce(sum(o.qty) filter (where o.status = 'cancelled'), 0)::bigint,
            count(distinct o.batch) filter (where o.delivery = 'second' and o.status <> 'cancelled'),   -- الطلب الملغي كله ما تنحسب أجرته
-           max(o.created_at)
+           max(o.created_at),
+           coalesce(sum(o.qty) filter (where o.status <> 'cancelled' and left(o.type, 3) = 'ac_'), 0)::bigint   -- المستلزمات لحالها
       from shops s left join orders o on o.shop_id = s.id and (p_from is null or o.created_at >= p_from)
      group by s.id order by 5 desc, 6 desc, s.name;
 end $$;
@@ -600,7 +607,8 @@ begin
   with o as (select * from orders where shop_id = p_shop and (p_from is null or created_at >= p_from))
   select jsonb_build_object(
     'orders',   (select count(distinct batch) from o),
-    'lenses',   coalesce((select sum(qty) from o where status <> 'cancelled'), 0),
+    'lenses',   coalesce((select sum(qty) from o where status <> 'cancelled' and left(type, 3) <> 'ac_'), 0),
+    'items',    coalesce((select sum(qty) from o where status <> 'cancelled' and left(type, 3) = 'ac_'), 0),
     'cancelled', coalesce((select sum(qty) from o where status = 'cancelled'), 0),
     'second',   (select count(distinct batch) from o where delivery = 'second' and status <> 'cancelled'),
     'first_order', (select min(created_at) from o),
@@ -610,7 +618,7 @@ begin
     'by_status', coalesce((select jsonb_object_agg(status, q) from (select status, sum(qty) q from o group by status) t), '{}'::jsonb),
     'by_month', coalesce((select jsonb_agg(jsonb_build_object('month', m, 'orders', ord, 'lenses', l) order by m desc)
                             from (select to_char(created_at at time zone 'Asia/Baghdad', 'YYYY-MM') m, count(distinct batch) ord,
-                                         coalesce(sum(qty) filter (where status <> 'cancelled'), 0) l from o group by 1) t), '[]'::jsonb)
+                                         coalesce(sum(qty) filter (where status <> 'cancelled' and left(type, 3) <> 'ac_'), 0) l from o group by 1) t), '[]'::jsonb)
   ) into r;
   return r;
 end $$;
