@@ -1,5 +1,6 @@
 'use client';
 import { useId } from 'react';
+import { BASE } from '@/lib/supabase';
 const COL = { blue: ['#60a5fa', '#1d4ed8'], green: ['#4ade80', '#15803d'] };
 const Sun = ({ x, y, r = 4.5 }) => (<g transform={`translate(${x} ${y})`}><circle r={r + 3.2} fill="#fde68a" opacity=".45" /><circle r={r} fill="#fbbf24" stroke="#f59e0b" strokeWidth=".6" />
   {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <line key={a} y1={-(r + 2)} y2={-(r + 5)} stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" transform={`rotate(${a})`} />)}</g>);
@@ -66,11 +67,15 @@ const ITEMS = {
   ac_leather_case: <><rect x="-32" y="-13" width="64" height="32" rx="12" fill="#92400e" stroke="#451a03" strokeWidth="1.6" /><path d="M-32 -1Q-32 -13 -20 -13H20Q32 -13 32 -1Q16 9 0 9T-32 -1Z" fill="#b45309" stroke="#451a03" strokeWidth="1.4" /><circle cy="8" r="3.4" fill="#fcd34d" stroke="#78350f" /><path d="M-26 -3Q-24 -9 -18 -9H18Q24 -9 26 -3" fill="none" stroke="#fde68a" strokeWidth="1.2" strokeDasharray="3 3" /></>,
   ac_plastic_box: <><path d="M-30 -2L-24 -24H24L30 -2Z" fill="#cbd5e1" fillOpacity=".8" stroke="#475569" strokeWidth="1.6" strokeLinejoin="round" /><rect x="-32" y="-2" width="64" height="24" rx="6" fill="#64748b" stroke="#334155" strokeWidth="1.6" /><rect x="-6" y="-6" width="12" height="9" rx="2.500" fill="#e2e8f0" stroke="#334155" /><path d="M-18 -18H8" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" /></>,
 };
+// صور حقيقية (public/items) داخل دائرة
+const PHOTO = { ac_chain: 'chain', ac_kids_strap: 'kids-strap' };
+const Photo = ({ k, id }) => (<g><clipPath id={id + 'p'}><circle r="32" /></clipPath>
+  <image href={`${BASE}/items/${PHOTO[k]}.webp`} x="-32" y="-32" width="64" height="64" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id}p)`} /><circle r="32" fill="none" stroke="#fff" strokeWidth="2.500" /><circle r="33.500" fill="none" stroke="rgba(16,34,74,.25)" /></g>);
 export default function GlassesArt({ k, c, width = 112, className = '' }) {
   const uid = useId().replace(/\W/g, '');
   return (<svg className={'art ' + className} width={width} height={width} viewBox="0 0 120 120" aria-hidden="true">
     <ellipse cx="60" cy="112" rx="30" ry="4.5" fill="rgba(16,34,74,.14)" />
-    <g transform="translate(60 58) scale(1.5)">{ITEMS[k] || (IRIS[k] ? <Contact k={k} id={uid} /> : <Lens k={k} c={c} id={uid} />)}</g>
+    <g transform="translate(60 58) scale(1.5)">{PHOTO[k] ? <Photo k={k} id={uid} /> : ITEMS[k] || (IRIS[k] ? <Contact k={k} id={uid} /> : <Lens k={k} c={c} id={uid} />)}</g>
     <Star x={106} y={16} s={1.1} /><Star x={12} y={98} s={0.7} />
   </svg>);
 }

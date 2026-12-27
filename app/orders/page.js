@@ -137,7 +137,7 @@ export default function Orders() {
   };
   const groups = byType(cart.map((o, i) => [o, i]), ([o]) => o.type).map(([type, rows]) => ({ type, rows }));
   const listText = () => `طلب من ${shop?.name || ''}\n` + groups.map((g) => `\n${typeOf(g.type).label}:\n` + g.rows.map(([o]) =>
-    `  ${rxText(o)}`).join('\n')).join('\n') + `\n\nالمجموع: ${countText(cart)}${delivery ? `\nالتوصيل: ${deliveryLabel(delivery)}` : ''}${gnote ? `\nملاحظة: ${gnote}` : ''}`;
+    `  ${rxText(o)}${o.note ? ` — ${o.note}` : ''}`).join('\n')).join('\n') + `\n\nالمجموع: ${countText(cart)}${delivery ? `\nالتوصيل: ${deliveryLabel(delivery)}` : ''}${gnote ? `\nملاحظة: ${gnote}` : ''}`;
   const copy = async () => { try { await navigator.clipboard.writeText(listText()); toast('تم نسخ القائمة'); } catch { prompt('انسخ القائمة', listText()); } };
   const send = async () => {
     if (!cart.length || busy || !shop) return;
@@ -224,7 +224,7 @@ export default function Orders() {
           <td><input ref={qtyRef} aria-label="العدد" inputMode="numeric" pattern="[0-9]*" maxLength={3} autoComplete="off" placeholder="1" value={rx.qty} onFocus={(e) => e.target.select()} onChange={(x) => { setR({ qty: normDigits(x.target.value) }); setErr(''); }} /></td>
         </tr></tbody></table>
         {t.hasAxis && <p className="m" style={{ margin: '4px 6px 0' }}>المحور (AXIS) يُكتب فقط إذا CYL مو صفر.</p>}</div>
-      <div className="card"><input maxLength="120" placeholder={t.kind === 'contact' ? 'اللون أو ملاحظة (اختياري)' : 'ملاحظة (اختياري)'} value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
+      <div className="card"><input maxLength="120" placeholder={t.kind ? 'اللون أو ملاحظة (اختياري)' : 'ملاحظة (اختياري)'} value={note} onChange={(e) => setNote(e.target.value)} /><br /><br /><button onClick={addItem}><Plus /> أضف للطلب</button>
         {err && <p className="err">{err}</p>}</div>
       {cart.some((o) => tileOfType(o.type).key === cur) && <div className="card"><b>أضفت من {tile.label}</b>
         <TypeGroups rows={cart.map((o, i) => [o, i]).filter(([o]) => tileOfType(o.type).key === cur)} of={([o]) => o.type} heads={!!tile.variants} className="rows plain">{([o, i]) =>
