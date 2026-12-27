@@ -12,6 +12,7 @@ import { beep } from '@/lib/beep';
 import { NoticeList, Broadcast } from '../notices';
 import Settings from '../settings';
 import { StaffCard, KeyCard, ApproveCard } from './staffcards';
+import { getAk, clearAk } from '@/lib/adminKey';
 import { startPoll } from '@/lib/poll';
 import Confirm from '../confirm';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushAdmin } from '@/lib/push';
@@ -28,8 +29,8 @@ export default function Admin() {
   const isAdmin = me?.r === 'admin';   // المشرف: بدون الحسابات وحذف/تعطيل المحل (والسيرفر يتحقق نفسه، هذا إخفاء للأزرار فقط)
   const out = useCallback(async (k) => {
     await unregisterPush();
-    try { const t = k || sessionStorage.getItem('ak'); if (t) await sb.rpc('admin_logout', { p_key: t }); } catch {}   // ينهي الجلسة بالسيرفر
-    try { sessionStorage.removeItem('ak'); } catch {}
+    try { const t = k || getAk(); if (t) await sb.rpc('admin_logout', { p_key: t }); } catch {}   // ينهي الجلسة بالسيرفر
+    clearAk();
     router.replace('/');
   }, [router]);
   const call = useCallback(async (fn, args) => {
@@ -76,7 +77,7 @@ export default function Admin() {
   const loadAll = () => { if (allRef.current) return; allRef.current = true; reload(); };   // «كل السجل» بفلتر التاريخ
 
   useEffect(() => {
-    let k = ''; try { k = sessionStorage.getItem('ak') || ''; setSound(alertsOn()); } catch {}
+    const k = getAk(); setSound(alertsOn());
     if (!k) return router.replace('/');
     setKey(k); setSeenS(getSeen('admin'));
     let stop = false, t = 0;

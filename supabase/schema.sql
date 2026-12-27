@@ -32,7 +32,7 @@ drop policy if exists "own orders add" on orders;
 create policy "own orders add" on orders for insert to authenticated with check (shop_id = auth.uid());
 
 -- ===== دخول الإدارة: جلسات مؤقتة + رتبتان (مدير / مشرف) + قفل المحاولات الخاطئة =====
--- المفتاح ما يرجع يمشي مع كل طلب: admin_login يبدّله بتوكن مؤقت (12 ساعة، يتمدد مع الاستخدام) تنخزن بصمته فقط.
+-- المفتاح ما يرجع يمشي مع كل طلب: admin_login يبدّله بتوكن مؤقت (30 يوم، يتمدد مع الاستخدام) تنخزن بصمته فقط.
 -- المدير: كل الصلاحيات. المشرف: متابعة الطلبات وإضافة/تعديل المحلات والطلبات فقط (بدون الحسابات، حذف/تعطيل المحل، حذف الطلبات، التبليغات، الإعدادات)
 create table if not exists staff(
   id uuid primary key default gen_random_uuid(),
@@ -70,7 +70,7 @@ begin
   if v_role is null then insert into admin_fail(ip) values (v_ip); return null; end if;   -- return مو raise: حتى تنحفظ المحاولة الخاطئة
   delete from admin_fail where admin_fail.ip = v_ip;
   t := encode(gen_random_bytes(24), 'hex');
-  insert into admin_sessions(h, role, who, sid, exp) values (encode(digest(t, 'sha256'), 'hex'), v_role, v_who, v_sid, now() + interval '12 hours');
+  insert into admin_sessions(h, role, who, sid, exp) values (encode(digest(t, 'sha256'), 'hex'), v_role, v_who, v_sid, now() + interval '30 days');
   return jsonb_build_object('t', t, 'r', v_role, 'n', v_who);
 end $$;
 
@@ -80,7 +80,7 @@ declare s record; hh text := encode(digest(coalesce(p_key, ''), 'sha256'), 'hex'
 begin
   select role, exp into s from admin_sessions where h = hh and exp > now();
   if not found then raise exception 'مفتاح الأدمن غلط أو انتهت الجلسة'; end if;
-  if s.exp < now() + interval '11 hours' then update admin_sessions set exp = now() + interval '12 hours' where h = hh; end if;
+  if s.exp < now() + interval '29 days' then update admin_sessions set exp = now() + interval '30 days' where h = hh; end if;
 end $$;
 create or replace function _chk_admin(p_key text) returns void language plpgsql security definer set search_path = public, extensions as $$
 declare s record; hh text := encode(digest(coalesce(p_key, ''), 'sha256'), 'hex');
@@ -88,7 +88,7 @@ begin
   select role, exp into s from admin_sessions where h = hh and exp > now();
   if not found then raise exception 'مفتاح الأدمن غلط أو انتهت الجلسة'; end if;
   if s.role <> 'admin' then raise exception 'هذا الإجراء للمدير فقط'; end if;
-  if s.exp < now() + interval '11 hours' then update admin_sessions set exp = now() + interval '12 hours' where h = hh; end if;
+  if s.exp < now() + interval '29 days' then update admin_sessions set exp = now() + interval '30 days' where h = hh; end if;
 end $$;
 create or replace function admin_me(p_key text) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare s record;

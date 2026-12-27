@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Credit from './credit';
 import { useRouter } from 'next/navigation';
 import { sb, signOut, emailOf, configured, arErr, BASE } from '@/lib/supabase';
+import { getAk, setAk } from '@/lib/adminKey';
 import { normPhone } from '@/lib/lenses';
 import { Store, Phone, Lock } from './icons';
 export default function Login() {
@@ -14,6 +15,7 @@ export default function Login() {
     const p = location.pathname;
     if (p !== `${BASE}/` && p !== BASE && !p.endsWith('.html')) return location.replace(p.replace(/\/?$/, '/') + 'index.html' + location.search);
     if (new URLSearchParams(location.search).get('disabled')) setE('هذا الحساب معطّل. تواصل مع الإدارة');
+    if (getAk()) return r.replace('/admin/');   // المدير/المشرف داخل من قبل (فتح التطبيق أو الضغط على إشعار)
     const chk = () => sb.auth.getSession().then(({ data }) => data.session && r.replace('/orders/')).catch(() => {});
     chk(); window.addEventListener('online', chk);   // فتح التطبيق بدون إنترنت: يدخل وحده لما يرجع الاتصال
     return () => window.removeEventListener('online', chk);
@@ -59,13 +61,13 @@ export default function Login() {
         const o = await sb.rpc('admin_list_shops', { p_key: f.password });
         setBusy(false);
         if (o.error) return setE('مفتاح الأدمن غلط');
-        try { sessionStorage.setItem('ak', f.password); } catch {}
+        setAk(f.password, true);
         return r.replace('/admin/');
       }
       setBusy(false);
       if (error) return setE(arErr(error, 'تعذّر الاتصال، تأكد من الإنترنت'));
       if (!data?.t) return setE('المفتاح غلط');
-      try { sessionStorage.setItem('ak', data.t); } catch {}
+      setAk(data.t);
       return r.replace('/admin/');
     }
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(arErr(x, 'تعذّر الاتصال، تأكد من الإنترنت')); } setBusy(false);
