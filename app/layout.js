@@ -14,6 +14,7 @@ export default function Root({ children }) {
     <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}" }} />
     <link rel="manifest" href={`${B}/manifest.webmanifest`} />
     <link rel="icon" href={`${B}/icons/icon-192.png`} type="image/png" />
+    <meta name="apple-mobile-web-app-title" content="أنس للبصريات" />
     <link rel="apple-touch-icon" href={`${B}/icons/icon-192.png`} />
   </head><body><Header />{children}<Reg /></body></html>);
 }

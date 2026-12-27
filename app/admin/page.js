@@ -9,7 +9,7 @@ import Accounts from './accounts';
 import { List, Store, Out, Bell, BellX, Gear, Ledger } from '../icons';
 import { useBack } from '@/lib/back';
 import { beep } from '@/lib/beep';
-import { NoticeList, Broadcast } from '../notices';
+import { NoticeList, Broadcast, PushPrompt } from '../notices';
 import Settings from '../settings';
 import { StaffCard, KeyCard, ApproveCard } from './staffcards';
 import { getAk, clearAk } from '@/lib/adminKey';
@@ -124,7 +124,7 @@ export default function Admin() {
   useEffect(() => { if (tab === 'notices' && maxId > seen) { setSeen('admin', maxId); setSeenS(maxId); } }, [tab, maxId, seen]);
   useEffect(() => () => { document.title = 'أنس للبصريات'; }, []);
   // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
-  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePushAdmin(key)); } else unregisterPush(); };
+  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { registerPush(savePushAdmin(key), true); beep(); } else unregisterPush(); };
   useBack(tab !== 'orders', () => setTab('orders'));
   const sendAll = async (t, b) => { const ok = await call('admin_broadcast', { p_title: t, p_body: b }); if (ok) { sync(); toast('تم إرسال التبليغ لكل المحلات'); } return ok; };
   const delNotice = (n) => confirm('حذف هذا التبليغ؟') && call('admin_delete_notice', { p_id: n.id }).then((ok) => ok && sync());
@@ -133,7 +133,7 @@ export default function Admin() {
   return (<main style={{ maxWidth: 1000 }}>
     <div className="adm-top"><h1>{isAdmin || !me ? 'لوحة الإدارة' : 'لوحة المشرف'}{me && !isAdmin && <small className="whoami">{me.n}</small>}</h1>
       <div className="icons"><button className={'ib' + (tab === 'settings' ? ' on' : '')} title="الإعدادات" aria-label="الإعدادات" onClick={() => setTab(tab === 'settings' ? 'orders' : 'settings')}><Gear /></button>
-        <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'orders' : 'notices'); askWebNotify(); }}>
+        <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'orders' : 'notices'); askWebNotify(savePushAdmin(key)); }}>
           <BellX off={!sound} />{unread > 0 && <i className="dot">{unread > 9 ? '9+' : unread}</i>}</button>
         <button className="ib" title="تسجيل الخروج" aria-label="تسجيل الخروج" onClick={() => setAskOut(true)}><Out /></button></div></div>
     {shops && <>
@@ -151,8 +151,9 @@ export default function Admin() {
     {askOut && <Confirm title="تسجيل الخروج" text="هل تريد تسجيل الخروج من لوحة الإدارة؟" ok="تأكيد الخروج" cancel="إلغاء" onOk={() => { setAskOut(false); out(); }} onCancel={() => setAskOut(false)} />}
     {flash && <div className="toast" style={{ bottom: 'auto', top: 'calc(70px + var(--sat))' }}><Bell /> {flash}</div>}
     {e && <p className="err errbar" onClick={() => setE('')}>{e} <small>(اضغط للإخفاء)</small></p>}
+    {shops && tab === 'orders' && <PushPrompt on={sound} onAsk={() => registerPush(savePushAdmin(key), true)} />}
     {shops && tab === 'orders' && <AdminOrders rows={rows} call={call} reload={sync} f={of} setF={setOf} onAll={loadAll} isAdmin={isAdmin} />}
-    {shops && tab === 'settings' && <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushAdmin(key))} save={savePushAdmin(key)} onLogout={() => setAskOut(true)}>
+    {shops && tab === 'settings' && <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushAdmin(key), true)} save={savePushAdmin(key)} onLogout={() => setAskOut(true)}>
       {isAdmin && !me?.legacy && <><ApproveCard adminKey={key} on={!!me?.approve} onChange={(v) => setMe((m) => ({ ...m, approve: v }))} /><KeyCard adminKey={key} onDone={() => alertsOn() && registerPush(savePushAdmin(key))} /><StaffCard adminKey={key} /></>}
     </Settings>}
     {shops && tab === 'notices' && <>

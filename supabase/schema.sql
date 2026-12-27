@@ -460,6 +460,65 @@ do $$ begin
   grant select, delete on push_tokens to service_role;
 exception when undefined_object then null; end $$;
 
+-- ===== إشعارات الويب (آيفون من الشاشة الرئيسية + المتصفحات) =====
+-- كل جهاز = عنوان (endpoint) من شركة المتصفح + مفتاحين للتشفير. ما يوصلها المتصفح إلا عبر الدوال
+create table if not exists web_push(
+  endpoint text primary key, p256dh text not null, auth text not null,
+  shop_id uuid references shops on delete cascade, is_admin boolean not null default false,
+  staff_id uuid references staff on delete cascade, updated_at timestamptz not null default now());
+create index if not exists web_push_shop_idx on web_push(shop_id);
+alter table web_push enable row level security;
+-- مفتاح التوقيع (VAPID): دالة push تولّده وحدها أول مرة، وما يطلع منه للمتصفح غير الجزء العام
+create table if not exists vapid(id int primary key default 1 check (id = 1), pub text not null, priv text not null);
+alter table vapid enable row level security;
+do $$ begin
+  grant select, delete on web_push to service_role; grant select, insert on vapid to service_role;
+exception when undefined_object then null; end $$;
+
+create or replace function _save_web(p_endpoint text, p_p256dh text, p_auth text, p_shop uuid, p_admin boolean, p_staff uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  -- فقط خدمات الإشعارات المعروفة (Apple / Google / Mozilla / Microsoft): دالة push ترسل لهذا العنوان، فما نقبل أي رابط
+  if p_endpoint is null or length(p_endpoint) > 1500 or p_endpoint !~ '^https://([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)/[A-Za-z0-9_.:/?=&%~+-]+$'
+     or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_-]{87}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_-]{22}$' then raise exception 'بيانات الجهاز غير صالحة'; end if;
+  insert into web_push(endpoint, p256dh, auth, shop_id, is_admin, staff_id) values (p_endpoint, p_p256dh, p_auth, p_shop, p_admin, p_staff)
+  on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, shop_id = excluded.shop_id, is_admin = excluded.is_admin, staff_id = excluded.staff_id, updated_at = now();
+  delete from web_push where endpoint in (select endpoint from web_push where is_admin = p_admin and shop_id is not distinct from p_shop order by updated_at desc offset case when p_admin then 60 else 10 end);   -- حد الأجهزة
+end $$;
+create or replace function save_web_push(p_endpoint text, p_p256dh text, p_auth text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from shops where id = auth.uid()) then raise exception 'سجّل دخول أولاً'; end if;
+  perform _save_web(p_endpoint, p_p256dh, p_auth, auth.uid(), false, null);
+end $$;
+create or replace function admin_save_web_push(p_key text, p_endpoint text, p_p256dh text, p_auth text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform _chk(p_key);
+  perform _save_web(p_endpoint, p_p256dh, p_auth, null, true, (select sid from admin_sessions where h = encode(digest(p_key, 'sha256'), 'hex')));
+end $$;
+create or replace function drop_web_push(p_endpoint text) returns void
+language sql security definer set search_path = public as $$ delete from web_push where endpoint = p_endpoint; $$;
+-- المفتاح العام للمتصفح. إذا بعده ما متولّد يطلب من دالة push تولّده (مرة كل 20 ثانية كحد أقصى) ويرجع null، والواجهة تعيد المحاولة
+create or replace function web_push_key() returns text language plpgsql security definer set search_path = public as $$
+declare k text; u text; sec text; n int;
+begin
+  select pub into k from vapid; if k is not null then return k; end if;
+  insert into app_config values ('vapid_at', now()::text) on conflict (key) do update set value = excluded.value where app_config.value::timestamptz < now() - interval '20 seconds';
+  get diagnostics n = row_count;
+  if n > 0 then
+    select value into u from app_config where key = 'push_url'; select value into sec from app_config where key = 'push_secret';
+    begin
+      execute 'select net.http_post(url := $1, body := $2, headers := $3)' using u, '{"init":true}'::jsonb, jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', coalesce(sec, ''));
+    exception when others then null; end;
+  end if;
+  return null;
+end $$;
+revoke all on function _save_web(text,text,text,uuid,boolean,uuid), save_web_push(text,text,text) from public, anon, authenticated;
+revoke all on function admin_save_web_push(text,text,text,text), drop_web_push(text), web_push_key() from public;
+grant execute on function save_web_push(text,text,text) to authenticated;
+grant execute on function admin_save_web_push(text,text,text,text), drop_web_push(text), web_push_key() to anon, authenticated;
+
 -- كل إشعار جديد يروح لدالة push (Supabase Edge Function) اللي ترسله لـ Firebase
 do $$ begin create extension if not exists pg_net with schema extensions;
 exception when others then raise notice 'pg_net غير متوفر: إشعارات الموبايل متوقفة (الإشعارات داخل التطبيق تشتغل)'; end $$;
@@ -670,6 +729,7 @@ begin
   end loop;
   insert into app_config values ('admin_key_hash', crypt(p_new, gen_salt('bf', 10))) on conflict (key) do update set value = excluded.value;
   delete from admin_sessions where h <> encode(digest(p_key, 'sha256'), 'hex');
+  delete from web_push where is_admin;
   delete from push_tokens where is_admin;   -- الأجهزة القديمة ما توصلها إشعارات الإدارة بعد تغيير المفتاح (كل جهاز يتسجل من جديد عند الدخول)
 end $$;
 
@@ -718,7 +778,7 @@ create trigger orders_limit after insert on orders referencing new table as nt f
 -- الزائر غير المسجّل (anon) ما له أي وصول مباشر للجداول: كل شي عبر الدوال فقط. والجداول الداخلية مغلقة حتى عن المسجّلين
 revoke all on all tables in schema public from anon;
 revoke all on all sequences in schema public from anon;
-revoke all on staff, admin_sessions, admin_fail, rev, push_tokens, app_config from authenticated;
+revoke all on staff, admin_sessions, admin_fail, rev, push_tokens, web_push, vapid, app_config from authenticated;
 -- دوال المساعدة بدون مسار بحث ثابت (تحذير Supabase Advisor)
 alter function _rx_ok(text, numeric, numeric, numeric, int) set search_path = public;
 alter function _pw(numeric) set search_path = public;

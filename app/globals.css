@@ -272,3 +272,5 @@ button{line-height:1.45}input,select,textarea{line-height:1.5}
 .forgot{margin:12px 0 0;text-align:center}
 /* عناوين أقسام المنتجات */
 .sech{font-size:1.05rem;margin:18px 0 8px}section:first-of-type>.sech{margin-top:6px}
+/* بطاقة تفعيل إشعارات الويب */
+.pask{display:flex;align-items:center;gap:10px}.pask .grow{display:flex;flex-direction:column;min-width:0}.pask .m{font-size:.82rem}.pask button{flex:none;padding:8px 14px}.pask .ib{padding:0}

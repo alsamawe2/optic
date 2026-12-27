@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Send, Check, List, Bell, BellX, Out, Trash, Truck, Gear } from '../icons';
 import { deliveryLabel } from '@/lib/delivery';
-import { NoticeList } from '../notices';
+import { NoticeList, PushPrompt } from '../notices';
 import Settings from '../settings';
 import PassCard from './passcard';
 import QtyEdit from './qtyedit';
@@ -94,6 +94,8 @@ export default function Orders() {
     setSeenS(getSeen('shop-' + shop.id));
     if (alertsOn()) registerPush(savePushShop);   // الإشعارات ملغاة = ما يسجل الجهاز
     const r = () => sync(), o = (e) => setTab(e.detail?.open === 'notices' ? 'notices' : 'mine');
+    const q = new URLSearchParams(location.search).get('open');   // انفتح التطبيق من إشعار ويب
+    if (q) { setTab(q === 'notices' ? 'notices' : 'mine'); history.replaceState(history.state, '', location.pathname); }
     window.addEventListener('push-received', r); window.addEventListener('push-open', o);
     return () => { window.removeEventListener('push-received', r); window.removeEventListener('push-open', o); };
   }, [shop]); // eslint-disable-line
@@ -115,7 +117,7 @@ export default function Orders() {
   }, [maxId]); // eslint-disable-line
   useEffect(() => { if (tab === 'notices' && shop && maxId > seen) { setSeen('shop-' + shop.id, maxId); setSeenS(maxId); } }, [tab, maxId, seen, shop]);
   // إلغاء الإشعارات: لا صوت ولا إشعار بالموبايل (توكن الجهاز ينشال). التشغيل يرجعها
-  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { beep(); registerPush(savePushShop); } else unregisterPush(); };
+  const toggleSound = () => { const v = !sound; setSound(v); setAlerts(v); if (v) { registerPush(savePushShop, true); beep(); } else unregisterPush(); };
   const out = async () => { await unregisterPush(); await signOut(); router.replace('/'); };
   const goMine = (f) => { setMf(f); setTab('mine'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const go = (v) => { setView(v); window.scrollTo({ top: 0 }); };
@@ -165,7 +167,7 @@ export default function Orders() {
   return (<main className={bar ? 'has-bar' : ''} style={{ maxWidth: 820 }}>
     <div className="adm-top"><h1>أهلاً{shop ? `، ${shop.name}` : ''}</h1>
       <div className="icons"><button className={'ib' + (tab === 'settings' ? ' on' : '')} title="الإعدادات" aria-label="الإعدادات" onClick={() => setTab(tab === 'settings' ? 'new' : 'settings')}><Gear /></button>
-        <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'new' : 'notices'); askWebNotify(); }}>
+        <button className={'ib bellb' + (tab === 'notices' ? ' on' : '')} title="الإشعارات" aria-label="الإشعارات" onClick={() => { setTab(tab === 'notices' ? 'new' : 'notices'); askWebNotify(savePushShop); }}>
           <BellX off={!sound} />{unread > 0 && <i className="dot">{unread > 9 ? '9+' : unread}</i>}</button>
         <button className="ib" title="تسجيل الخروج" aria-label="تسجيل الخروج" onClick={() => setAskOut(true)}><Out /></button></div></div>
     <div className="tabs">
@@ -191,11 +193,12 @@ export default function Orders() {
     </>}
 
     {tab === 'settings' && <>{err && <p className="err errbar" onClick={() => setErr('')}>{err}</p>}
-      <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushShop)} save={savePushShop} onLogout={() => setAskOut(true)}>{shop && <PassCard shop={shop} />}</Settings></>}
+      <Settings sound={sound} onToggle={toggleSound} onRetry={() => registerPush(savePushShop, true)} save={savePushShop} onLogout={() => setAskOut(true)}>{shop && <PassCard shop={shop} />}</Settings></>}
 
     {tab === 'notices' && (notices === null ? <div className="card"><p className="m">تعذّر تحميل الإشعارات.</p></div> : <><button className="linkbtn setl" onClick={() => setTab('settings')}>⚙ إعدادات الإشعارات والنغمة</button><NoticeList items={notices} seen={seen} /></>)}
 
     {tab === 'new' && view === 'home' && <>
+      {shop && <PushPrompt on={sound} onAsk={() => registerPush(savePushShop, true)} />}
       <p className="m" style={{ margin: '0 0 6px' }}>اختر اللي تريده</p>
       {SECTIONS.map(([sec, title]) => <section key={sec}><h2 className="sech">{title}</h2><div className="tiles">{TILES.filter((x) => kindOf(x.variants?.[0].key || x.key) === sec).map((x, i) => { const n = cart.filter((o) => tileOfType(o.type).key === x.key).length; return (
         <button key={x.key} className="tile" style={{ '--ac': x.accent, animationDelay: `${i * 60}ms` }} onClick={() => { setCur(x.key); go('type'); }}>

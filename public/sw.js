@@ -18,3 +18,21 @@ self.addEventListener('fetch', (e) => {
   }
   e.respondWith(net().catch(async () => (await caches.match(e.request, { ignoreSearch: true })) || Response.error()));
 });
+
+// ===== إشعارات الويب (آيفون والمتصفحات) =====
+const pages = () => clients.matchAll({ type: 'window', includeUncontrolled: true });
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data.json(); } catch {}
+  e.waitUntil(Promise.all([   // لازم يظهر إشعار دائماً، وإلا Safari يلغي الاشتراك
+    self.registration.showNotification(d.title || 'أنس للبصريات', { body: d.body || '', tag: 'n' + (d.id || ''), lang: 'ar', dir: 'rtl', icon: self.registration.scope + 'icons/icon-192.png', data: { open: d.open, page: d.page || 'orders/' } }),
+    pages().then((ws) => ws.forEach((w) => w.postMessage({ type: 'push-received' }))),
+  ]));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close(); const { open, page } = e.notification.data || {}, dir = self.registration.scope + String(page || 'orders/').split('?')[0];
+  e.waitUntil(pages().then((ws) => {
+    const w = ws.find((x) => (x.url.split('?')[0].replace(/\/?$/, '/')) === dir);
+    if (w) { w.postMessage({ type: 'push-open', open }); return w.focus(); }
+    return clients.openWindow(self.registration.scope + (page || 'orders/'));
+  }));
+});

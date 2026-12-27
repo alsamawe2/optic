@@ -11,7 +11,11 @@ export default function Reg() {
       import('@capacitor/app').then(({ App }) => App.addListener('backButton', () => { if (!runBack()) App.minimizeApp(); }).then((x) => { h = x; }));
       return () => h?.remove();
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => {});
+    if (!('serviceWorker' in navigator)) return;
+    const m = (e) => { if (e.data?.type === 'push-open' || e.data?.type === 'push-received') window.dispatchEvent(new CustomEvent(e.data.type, { detail: e.data })); };
+    navigator.serviceWorker.addEventListener('message', m);   // إشعار وصل / انضغط والموقع مفتوح
+    navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => {});
+    return () => navigator.serviceWorker.removeEventListener('message', m);
   }, []);
   return null;
 }

@@ -77,6 +77,11 @@ npm install && npm run dev
 - بدون السر يطلع تحذير «schema.sql NOT applied» وما يتغيّر شي: شغّل الملف يدوياً بـ SQL Editor.
 - تشغيل يدوي: Actions ← Supabase schema ← Run workflow.
 
+## إشعارات الآيفون والمتصفحات (Web Push)
+- الآيفون: iOS 16.4 أو أحدث، والموقع مضاف للشاشة الرئيسية من Safari، وبعدها «تفعيل».
+- الإعداد: شغّل `supabase/schema.sql` وأعد نشر دالة `push`. مفتاح VAPID يتولّد وحده بجدول `vapid` (مغلق عن المتصفح).
+- الأجهزة بجدول `web_push`. نتيجة الإرسال: `select content from net._http_response order by id desc limit 5` (الحقل `web` = عدد أجهزة الويب).
+
 ## الاستهلاك
 - التطبيق يسأل كل 15–20 ثانية سؤال صغير (`shop_ping` / `admin_ping`) ويحمّل بس اللي تغيّر.
 - لوحة الإدارة تحمّل آخر 30 يوم + كل العدسات اللي تنتظر (جديدة / بغداد)؛ الأقدم من فلتر التاريخ ← «كل السجل».

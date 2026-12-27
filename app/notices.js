@@ -25,16 +25,33 @@ export function Broadcast({ onSend }) {
 }
 // تشغيل/إلغاء الإشعارات (داخل قائمة الإشعارات). الملغاة: شخط أحمر على الجرس
 const PS = {
-  web: ['m', 'تعمل من المتصفح: إشعارات الموبايل بالخلفية من تطبيق الأندرويد فقط'],
+  web: ['m', 'هذا المتصفح ما يدعم الإشعارات بالخلفية'],
+  webask: ['m', 'إشعارات الجهاز بعدها مو مفعّلة'],
+  iosadd: ['m', 'للإشعارات على الآيفون: افتح الموقع بـ Safari ← زر المشاركة ← «إضافة إلى الشاشة الرئيسية»، وافتحه من الأيقونة'],
+  iosold: ['bad', 'الإشعارات تحتاج iOS 16.4 أو أحدث. حدّث الآيفون من الإعدادات ← عام'],
+  webdenied: ['bad', 'إذن الإشعارات مرفوض: إعدادات الجهاز ← الإشعارات ← أنس للبصريات ← سماح'],
+  websql: ['bad', 'تحتاج تشغيل ملف schema.sql الجديد'],
+  webfn: ['bad', 'السيرفر بعده ما جاهز لإشعارات الويب (دالة push تحتاج تحديث)'],
   idle: ['m', 'لم يبدأ تسجيل الجهاز بعد، اضغط «إعادة التسجيل»'],
   nobuild: ['bad', 'هذه النسخة بُنيت بدون Firebase'],
   wait: ['m', 'جاري تسجيل الجهاز للإشعارات…'],
-  ok: ['good', 'الجهاز مسجّل لإشعارات الموبايل ✓'],
+  ok: ['good', 'الجهاز مسجّل للإشعارات ✓'],
   denied: ['bad', 'إذن الإشعارات مرفوض: إعدادات الهاتف ← التطبيقات ← الإشعارات ← سماح'],
   error: ['bad', 'تعذّر التسجيل'],
-  timeout: ['bad', 'Firebase ما رجّع توكن، تأكد من الإنترنت وأعد المحاولة'],
+  timeout: ['bad', 'ما وصل رد من خدمة الإشعارات، تأكد من الإنترنت وأعد المحاولة'],
   savefail: ['bad', 'فشل حفظ الجهاز'],
 };
+// بطاقة تطلع بالصفحة الرئيسية إذا إشعارات الويب بعدها مو مفعّلة (آيفون خصوصاً). تنخفي بعد التفعيل أو الإغلاق
+export function PushPrompt({ on, onAsk }) {
+  const [s, setS] = useState(''), [hide, setHide] = useState(true);
+  useEffect(() => { const f = () => setS(pushStatus().s); f(); try { setHide(localStorage.getItem('push-ask') === pushStatus().s); } catch { setHide(false); }
+    window.addEventListener('push-status', f); return () => window.removeEventListener('push-status', f); }, []);
+  if (!on || hide || (s !== 'webask' && s !== 'iosadd')) return null;
+  const close = () => { setHide(true); try { localStorage.setItem('push-ask', s); } catch {} };
+  return (<div className="card pask"><span className="grow"><b>{s === 'webask' ? 'فعّل الإشعارات' : 'ثبّت التطبيق على الآيفون'}</b>
+    <span className="m">{s === 'webask' ? 'حتى يوصلك التنبيه والتطبيق مسدود' : PS.iosadd[1]}</span></span>
+    {s === 'webask' && <button onClick={onAsk}>تفعيل</button>}<button className="ib sm-ib" aria-label="إخفاء" onClick={close}>✕</button></div>);
+}
 export function NoticeToggle({ on, onToggle, onRetry }) {   // تجربة الصوت تفعّل الصوت بالمتصفح أيضاً
   const [ps, setPs] = useState(null), [info, setInfo] = useState(null);
   useEffect(() => { setInfo(appInfo()); const f = () => setPs({ ...pushStatus() }); f(); window.addEventListener('push-status', f); return () => window.removeEventListener('push-status', f); }, []);
@@ -44,6 +61,6 @@ export function NoticeToggle({ on, onToggle, onRetry }) {   // تجربة الص
       {st && <span className={'ps ' + st[0]}>{st[1]}{ps.msg ? `: ${ps.msg}` : ''}</span>}
       {info && <span className="ver">{info.native ? 'تطبيق أندرويد' : 'متصفح'} · نسخة {info.version}{info.native ? ` · Firebase ${info.firebase ? 'مفعّل' : 'غير مفعّل'}` : ''}</span>}</span>
     <span className="ntog-b">{on && <button className="sec" onClick={() => beep()}>تجربة الصوت</button>}
-      {st && ps.s !== 'web' && ps.s !== 'ok' && ps.s !== 'nobuild' && ps.s !== 'wait' && onRetry && <button className="sec" onClick={onRetry}>إعادة التسجيل</button>}
+      {st && !['web', 'ok', 'nobuild', 'wait', 'iosadd', 'iosold', 'websql'].includes(ps.s) && onRetry && <button className={ps.s === 'webask' ? '' : 'sec'} onClick={onRetry}>{ps.s === 'webask' ? 'تفعيل بالجهاز' : 'إعادة التسجيل'}</button>}
       <button className={on ? 'sec' : ''} onClick={onToggle}>{on ? 'إلغاء الإشعارات' : 'تشغيل الإشعارات'}</button></span></div>);
 }
