@@ -180,13 +180,13 @@ drop policy if exists "own orders add" on orders;
 drop function if exists _rx_ok(text, numeric, numeric, numeric);
 create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric, p_axis int) returns boolean
 language sql immutable as $$
-  select p_type in ('multi','photo_multi','blocks_green','blocks_blue','photo_blocks_green','photo_blocks_blue','white_plastic','white_glass','photo_glass','blue_rise','photo_brown','bifocal','freelux',
+  select p_type in ('multi','photo_multi','blocks_green','blocks_blue','photo_blocks_green','photo_blocks_blue','white_plastic','white_glass','photo_glass','blue_rise','photo_brown','polycarbonate','bifocal','freelux',
                     'cl_silver','cl_neo_cosmo','cl_freshlook','ac_spray','ac_solution','ac_cloth','ac_leather_case','ac_plastic_box','ac_chain','ac_kids_strap')
      and p_sph between -20 and 20 and mod(p_sph * 4, 1) = 0
      and (left(p_type, 3) not in ('cl_','ac_') or p_cyl = 0) and (left(p_type, 3) <> 'ac_' or p_sph = 0)   -- لاصقة: SPH فقط. مستلزمات (ac_): عدد فقط
      and p_cyl between -6 and 6 and mod(p_cyl * 4, 1) = 0
      and case when p_type in ('bifocal','freelux') then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
-     and case when p_type in ('bifocal','freelux','white_glass','blue_rise','photo_brown') and p_cyl <> 0 then coalesce(p_axis between 0 and 180, false) else p_axis is null end
+     and case when p_type in ('bifocal','freelux','white_glass','blue_rise','photo_brown','polycarbonate') and p_cyl <> 0 then coalesce(p_axis between 0 and 180, false) else p_axis is null end
 $$;
 
 -- المحل المعطّل ما يقدر يرسل طلب، والطلب لازم يكون بدرجات صحيحة
@@ -272,7 +272,7 @@ create or replace function _type_label(t text) returns text language sql immutab
     when 'blocks_blue' then 'بلوكات أزرق' when 'blocks_green' then 'بلوكات أخضر' when 'photo_blocks_blue' then 'فوتو بلوكات أزرق'
     when 'photo_blocks_green' then 'فوتو بلوكات أخضر' when 'bifocal' then 'بايفوكل' when 'freelux' then 'فري لوكس'
     when 'white_plastic' then 'بلاستيك أبيض'
-    when 'white_glass' then 'زجاج أبيض' when 'blue_rise' then 'بلورايز' when 'photo_brown' then 'فوتو براون'
+    when 'white_glass' then 'زجاج أبيض' when 'blue_rise' then 'بلورايز' when 'photo_brown' then 'فوتو براون' when 'polycarbonate' then 'بولي كاربون'
     when 'cl_silver' then 'Silver' when 'cl_neo_cosmo' then 'Neo Cosmo' when 'cl_freshlook' then 'FreshLook'
     when 'ac_spray' then 'بخاخ تنظيف عدسات' when 'ac_solution' then 'محلول سائل' when 'ac_cloth' then 'قماش'
     when 'ac_leather_case' then 'أغلفة جلد' when 'ac_plastic_box' then 'علب بلاستيك'

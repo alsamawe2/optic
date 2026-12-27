@@ -23,7 +23,7 @@ import { TILES, SECTIONS, byType, kindOf, countText, RANGE, SPH, CYL, ADD, fmt, 
 const okLine = (o) => { const t = typeOf(o?.type); return !!t && (o.eye == null || o.eye === 'R' || o.eye === 'L') && valid(o.sph, RANGE.sph) && valid(o.cyl, RANGE.cyl)
   && (t.hasAdd ? valid(o.add, RANGE.add) : o.add === 0) && (t.hasAxis && o.cyl !== 0 ? valid(o.axis, RANGE.axis) : o.axis == null)
   && (!t.kind || o.cyl === 0) && (t.kind !== 'item' || o.sph === 0) && Number.isInteger(o.qty) && o.qty >= 1 && o.qty <= 999; };
-const NEW_TYPES = /^(cl_|ac_|blue_rise|photo_brown|white_glass)/;   // قاعدة قديمة ترفضها
+const NEW_TYPES = /^(cl_|ac_|blue_rise|photo_brown|white_glass|polycarbonate)/;   // قاعدة قديمة ترفضها
 const PEND = 'pend-v1';   // دفعة قيد الإرسال: تمنع تكرار الطلب إذا انقطع الرد بعد نجاح الحفظ
 const rx0 = () => ({ sph: 0, cyl: 0, axis: '', add: ADD[0], qty: '1' });   // qty نص: يسمح بالمسح والكتابة بحرية
 const num = (v) => <option key={v} value={v}>{fmt(v)}</option>;

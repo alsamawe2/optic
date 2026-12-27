@@ -31,6 +31,7 @@ function Lens({ k, c, id }) {
       {k === 'photo_glass' && <Sun x={-12} y={-12} r={5} />}
       {k === 'photo_brown' && <Sun x={-12} y={-12} r={5} />}
       {k === 'white_glass' && <><path d="M0 -17L15 -5L0 19L-15 -5Z M-15 -5H15 M-6 -5L0 19L6 -5L0 -17Z" fill="rgba(255,255,255,.4)" stroke="#0891b2" strokeWidth="1.4" strokeLinejoin="round" /><Star x={17} y={14} s={0.7} /></>}
+      {k === 'polycarbonate' && <><path d="M0 -19L16.500 -9.500V9.500L0 19L-16.500 9.500V-9.500Z" fill="rgba(255,255,255,.45)" stroke="#0f766e" strokeWidth="2" strokeLinejoin="round" /><text y="5" textAnchor="middle" fontSize="14" fontWeight="800" fill="#0f766e">PC</text></>}
       {k === 'blue_rise' && <><path d="M-30 6q7.500 -9 15 0t15 0t15 0t15 0V30H-30Z" fill="#1d4ed8" opacity=".6" /><path d="M-30 14q7.500 -8 15 0t15 0t15 0t15 0V30H-30Z" fill="#1e3a8a" opacity=".55" /><path d="M0 -2V-20M-7 -13L0 -20L7 -13" fill="none" stroke="#1d4ed8" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></>}
       {k === 'multi' && <><Mount /><Lines /><Corridor /></>}
       {k === 'photo_multi' && <><Corridor light /><Sun x={15} y={-15} r={3.6} /></>}
