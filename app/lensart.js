@@ -75,7 +75,7 @@ const Ready = ({ k, id }) => { const [f, a, b] = READY[k]; return (<g><defs><lin
   {[-17, 17].map((x) => <rect key={x} x={x - 15} y="-10" width="30" height="25" rx="10" fill={`url(#${id}g)`} stroke={f} strokeWidth="3.500" />)}
   <path d="M-3 -2Q0 -6 3 -2" fill="none" stroke={f} strokeWidth="3.500" strokeLinecap="round" /><path d="M-25 -3L-18 -7M9 -3L16 -7" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" /></g>); };
 // صور حقيقية (public/items) داخل دائرة
-const PHOTO = { ac_chain: 'chain', ac_kids_strap: 'kids-strap' };
+const PHOTO = { ac_chain: 'chain', ac_kids_strap: 'kids-strap', ac_cord: 'cord' };
 const Photo = ({ k, id }) => (<g><clipPath id={id + 'p'}><circle r="32" /></clipPath>
   <image href={`${BASE}/items/${PHOTO[k]}.webp`} x="-32" y="-32" width="64" height="64" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${id}p)`} /><circle r="32" fill="none" stroke="#fff" strokeWidth="2.500" /><circle r="33.500" fill="none" stroke="rgba(16,34,74,.25)" /></g>);
 export default function GlassesArt({ k, c, width = 112, className = '' }) {

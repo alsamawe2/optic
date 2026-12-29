@@ -184,7 +184,7 @@ drop function if exists _rx_ok(text, numeric, numeric, numeric);
 create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric, p_axis int) returns boolean
 language sql immutable as $$
   select p_type in ('multi','photo_multi','blocks_green','blocks_blue','photo_blocks_green','photo_blocks_blue','white_plastic','white_glass','photo_glass','blue_rise','photo_brown','polycarbonate','bifocal','freelux',
-                    'cl_silver','cl_neo_cosmo','cl_freshlook','ac_spray','ac_solution','ac_cloth','ac_leather_case','ac_plastic_box','ac_chain','ac_kids_strap','ac_rg_blocks','ac_rg_filter','ac_rg_jangal')
+                    'cl_silver','cl_neo_cosmo','cl_freshlook','ac_spray','ac_solution','ac_cloth','ac_leather_case','ac_plastic_box','ac_chain','ac_cord','ac_kids_strap','ac_rg_blocks','ac_rg_filter','ac_rg_jangal')
      and p_sph between -20 and 20 and mod(p_sph * 4, 1) = 0
      and (left(p_type, 3) not in ('cl_','ac_') or p_cyl = 0) and (left(p_type, 3) <> 'ac_' or left(p_type, 6) = 'ac_rg_' or p_sph = 0)   -- لاصقة: SPH فقط. مستلزمات (ac_): عدد فقط. نظارة جاهزة (ac_rg_): SPH اختياري
      and p_cyl between -6 and 6 and mod(p_cyl * 4, 1) = 0
@@ -279,7 +279,7 @@ create or replace function _type_label(t text) returns text language sql immutab
     when 'cl_silver' then 'Silver' when 'cl_neo_cosmo' then 'Neo Cosmo' when 'cl_freshlook' then 'FreshLook'
     when 'ac_spray' then 'بخاخ تنظيف عدسات' when 'ac_solution' then 'محلول سائل' when 'ac_cloth' then 'قماش'
     when 'ac_leather_case' then 'أغلفة جلد' when 'ac_plastic_box' then 'علب بلاستيك'
-    when 'ac_chain' then 'زنجيل' when 'ac_kids_strap' then 'لاستيك طفل'
+    when 'ac_chain' then 'زنجيل' when 'ac_cord' then 'قيطان' when 'ac_kids_strap' then 'لاستيك طفل'
     when 'ac_rg_blocks' then 'نظارة جاهزة بلوكات' when 'ac_rg_filter' then 'نظارة جاهزة فلتر' when 'ac_rg_jangal' then 'نظارة جاهزة جنگال' else t end $$;
 create or replace function _pw(n numeric) returns text language sql immutable as $$
   select case when n > 0 then '+' else '' end || to_char(n, 'FM990.00') $$;
