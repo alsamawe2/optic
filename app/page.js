@@ -18,8 +18,9 @@ export default function Login() {
     const q = new URLSearchParams(location.search);
     if (q.get('out')) setE(`انتهت الجلسة، سجّل دخول مرة ثانية (${q.get('out').slice(0, 40)})`);
     if (q.get('disabled')) setE('هذا الحساب معطّل. تواصل مع الإدارة');
+    const showForm = () => { try { const o = sessionStorage.getItem('out'); sessionStorage.removeItem('out'); if (o) setE(`انتهت الجلسة، سجّل دخول مرة ثانية (${o.slice(0, 40)})`); } catch {} setBoot(false); };
     // داخل من قبل (فتح التطبيق أو الضغط على إشعار): ندخله فوراً حتى لو النت بعده ما جاهز، والصفحة الثانية تعيد المحاولة وحدها
-    ready().then(() => (getAk() ? r.replace('/admin/') : hasSession() ? r.replace('/orders/') : setBoot(false)));
+    ready().then(() => (getAk() ? r.replace('/admin/') : hasSession() ? r.replace('/orders/') : showForm()));
   }, [r]);
   const hasShop = async () => { const { data, error } = await sb.from('shops').select('id,disabled').maybeSingle(); return { ok: !error && !!data, disabled: !!data?.disabled, error }; };
   const signIn = async () => {
