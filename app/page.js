@@ -5,20 +5,21 @@ import Credit from './credit';
 import { useRouter } from 'next/navigation';
 import { sb, signOut, emailOf, configured, arErr, BASE } from '@/lib/supabase';
 import { getAk, setAk } from '@/lib/adminKey';
+import { ready, hasSession } from '@/lib/store';
 import { normPhone } from '@/lib/lenses';
 import { Store, Phone, Lock } from './icons';
 export default function Login() {
-  const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false);
+  const r = useRouter(); const [mode, setMode] = useState('in'); const [busy, setBusy] = useState(false), [boot, setBoot] = useState(true);   // boot = نتأكد من الجلسة قبل ما نعرض نموذج الدخول
   const [f, setF] = useState({ name: '', whatsapp: '', password: '' }); const [e, setE] = useState('');
   useEffect(() => {
     // داخل تطبيق أندرويد: إعادة تحميل صفحة مثل /orders/ ترجع ملف الصفحة الرئيسية، فنفتح ملف الصفحة الصحيح
     const p = location.pathname;
     if (p !== `${BASE}/` && p !== BASE && !p.endsWith('.html')) return location.replace(p.replace(/\/?$/, '/') + 'index.html' + location.search);
-    if (new URLSearchParams(location.search).get('disabled')) setE('هذا الحساب معطّل. تواصل مع الإدارة');
-    if (getAk()) return r.replace('/admin/');   // المدير/المشرف داخل من قبل (فتح التطبيق أو الضغط على إشعار)
-    const chk = () => sb.auth.getSession().then(({ data }) => data.session && r.replace('/orders/')).catch(() => {});
-    chk(); window.addEventListener('online', chk);   // فتح التطبيق بدون إنترنت: يدخل وحده لما يرجع الاتصال
-    return () => window.removeEventListener('online', chk);
+    const q = new URLSearchParams(location.search);
+    if (q.get('out')) setE(`انتهت الجلسة، سجّل دخول مرة ثانية (${q.get('out').slice(0, 40)})`);
+    if (q.get('disabled')) setE('هذا الحساب معطّل. تواصل مع الإدارة');
+    // داخل من قبل (فتح التطبيق أو الضغط على إشعار): ندخله فوراً حتى لو النت بعده ما جاهز، والصفحة الثانية تعيد المحاولة وحدها
+    ready().then(() => (getAk() ? r.replace('/admin/') : hasSession() ? r.replace('/orders/') : setBoot(false)));
   }, [r]);
   const hasShop = async () => { const { data, error } = await sb.from('shops').select('id,disabled').maybeSingle(); return { ok: !error && !!data, disabled: !!data?.disabled, error }; };
   const signIn = async () => {
@@ -67,12 +68,13 @@ export default function Login() {
       setBusy(false);
       if (error) return setE(arErr(error, 'تعذّر الاتصال، تأكد من الإنترنت'));
       if (!data?.t) return setE('المفتاح غلط');
-      setAk(data.t);
+      await setAk(data.t);
       return r.replace('/admin/');
     }
     setBusy(true); try { const m = await (mode === 'in' ? signIn() : signUp()); if (m) setE(m); } catch (x) { setE(arErr(x, 'تعذّر الاتصال، تأكد من الإنترنت')); } setBusy(false);
   };
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value });
+  if (boot) return (<main style={{ maxWidth: 420 }}><div className="hero"><img src={`${BASE}/icons/logo.png`} alt="Anas Optics" width="200" height="200" className="logo" /><p>جاري الفتح…</p></div></main>);
   return (<main style={{ maxWidth: 420 }}><div className="hero"><img src={`${BASE}/icons/logo.png`} alt="Anas Optics" width="200" height="200" className="logo" /><p>أهلاً بك في أنس للبصريات</p></div>
     <div className="chips"><button className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>دخول</button>
       <button className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>حساب جديد</button>

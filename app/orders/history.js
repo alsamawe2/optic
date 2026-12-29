@@ -15,6 +15,7 @@ export default function History({ hist, f, setF, reload, setErr, onToast, more, 
     const { error } = await sb.rpc('shop_answer_order', { p_id: id, p_confirm: yes });
     error ? setErr(arErr(error, 'تعذّر حفظ قرارك، حاول مرة ثانية')) : reload();
   };
+  const edit = (o) => <button className="ed" onClick={() => setEditing([o])}>✎ تعديل</button>;   // عدسة بغداد: يبدّل الدرجة/العدد/اللون وترجع للمراجعة
   const from = range === 'day' ? startOfDay() : range === 'week' ? Date.now() - 7 * 864e5 : 0;
   const all = groupBatches(hist.filter((o) => new Date(o.created_at).getTime() >= from && (!type || o.type === type)));
   const groups = all.filter((g) => f === 'all' || g.some((o) => o.status === f));
@@ -39,18 +40,18 @@ export default function History({ hist, f, setF, reload, setErr, onToast, more, 
           <div className="hacts">{g.some((o) => o.status === 'new') && <button className="sec sm editb" onClick={() => setEditing(hist.filter((o) => o.batch === b))}>✎ تعديل الطلب</button>}
             <button className="sec sm againb" onClick={() => onAgain(hist.filter((o) => o.batch === b))}>↻ اطلبه مرة ثانية</button></div>
           {g[0].delivery && <p className="dl-line">🚚 {deliveryLabel(g[0].delivery)}</p>}
-          {ask && <p className="note-bag">بعض العدسات ناقصة وتنطلب من بغداد. اضغط <b>تثبيت</b> حتى نطلب النقص من بغداد، أو <b>إلغاء</b>. إذا جزء منها متوفر، الإلغاء يشيل النقص فقط والمتوفر يبقى.</p>}
+          {ask && <p className="note-bag">بعض العدسات ناقصة وتنطلب من بغداد. اضغط <b>تثبيت</b> حتى نطلب النقص من بغداد، أو <b>إلغاء</b>. إذا جزء منها متوفر، الإلغاء يشيل النقص فقط والمتوفر يبقى. و<b>تعديل</b> يغيّر الدرجة أو العدد وترجع العدسة للإدارة تراجعها.</p>}
           <TypeGroups rows={g}>{(o) => (
             <li key={o.id} className={'item ' + STATUS[o.status].cls}>
               <Line o={o} />
               <div className="side"><span className={'chip ' + STATUS[o.status].cls}>{STATUS[o.status].label}</span>
                 {o.status === 'baghdad' && (shortOf(o) < o.qty
-                  ? <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت النقص ({shortOf(o)})</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء النقص</button></div>
-                  : <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء</button></div>)}</div>
+                  ? <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت النقص ({shortOf(o)})</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء النقص</button>{edit(o)}</div>
+                  : <div className="seg"><button className="go" onClick={() => answer(o.id, true)}><Check /> تثبيت</button><button className="no" onClick={() => answer(o.id, false)}><X /> إلغاء</button>{edit(o)}</div>)}</div>
             </li>)}</TypeGroups>
         </div>}
       </div>); })}
     {more && <button className="sec" style={{ width: '100%', marginTop: 8 }} disabled={older} onClick={onOlder}>{older ? 'جاري التحميل…' : 'عرض طلبات أقدم'}</button>}
-    {editing && <EditOrder lines={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); onToast?.('تم تعديل الطلب'); }} />}
+    {editing && <EditOrder lines={editing} one={editing.length === 1 && editing[0].status === 'baghdad'} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); onToast?.('تم تعديل الطلب'); }} />}
   </>);
 }

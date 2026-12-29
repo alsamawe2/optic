@@ -13,6 +13,7 @@ import { NoticeList, Broadcast, PushPrompt } from '../notices';
 import Settings from '../settings';
 import { StaffCard, KeyCard, ApproveCard } from './staffcards';
 import { getAk, clearAk } from '@/lib/adminKey';
+import { ready } from '@/lib/store';
 import { startPoll } from '@/lib/poll';
 import Confirm from '../confirm';
 import { registerPush, unregisterPush, sysNotify, askWebNotify, getSeen, setSeen, alertsOn, setAlerts, savePushAdmin } from '@/lib/push';
@@ -27,15 +28,15 @@ export default function Admin() {
   const [notices, setNotices] = useState(null), [seen, setSeenS] = useState(0);   // null = جدول الإشعارات غير موجود (SQL قديم)
 
   const isAdmin = me?.r === 'admin';   // المشرف: بدون الحسابات وحذف/تعطيل المحل (والسيرفر يتحقق نفسه، هذا إخفاء للأزرار فقط)
-  const out = useCallback(async (k) => {
+  const out = useCallback(async (k, why) => {
     await unregisterPush();
     try { const t = k || getAk(); if (t) await sb.rpc('admin_logout', { p_key: t }); } catch {}   // ينهي الجلسة بالسيرفر
     clearAk();
-    router.replace('/');
+    router.replace(why ? '/?out=admin' : '/');
   }, [router]);
   const call = useCallback(async (fn, args) => {
     const { error } = await sb.rpc(fn, { p_key: key, ...args });
-    if (error) { setE(error.message); if (/مفتاح/.test(error.message)) out(key); return false; } setE(''); return true;
+    if (error) { setE(error.message); if (/مفتاح/.test(error.message)) out(key, 1); return false; } setE(''); return true;
   }, [key, out]);
   // الطلبات: آخر 30 يوم (أو كل السجل)، أو فقط اللي تغيّر بعد since. SQL قديم (بدون المعاملات): الطريقة القديمة
   const listOrders = (k, since) => sb.rpc('admin_list_orders', since ? { p_key: k, p_since: since } : { p_key: k, p_days: allRef.current ? null : 30 })
@@ -56,7 +57,7 @@ export default function Admin() {
     if (!k) return;
     const pg = await sb.rpc('admin_ping', { p_key: k });
     if (pg.error) {
-      if (/مفتاح/.test(pg.error.message)) return out(k);   // الجلسة انتهت
+      if (/مفتاح/.test(pg.error.message)) return out(k, 1);   // الجلسة انتهت
       if (pg.error.code === 'PGRST202') return reload(k);  // SQL قديم: تحميل كامل مثل قبل
       throw pg.error;                                       // انقطاع/مهلة: الاستطلاع يتراجع تدريجياً
     }
@@ -77,19 +78,20 @@ export default function Admin() {
   const loadAll = () => { if (allRef.current) return; allRef.current = true; reload(); };   // «كل السجل» بفلتر التاريخ
 
   useEffect(() => {
-    const k = getAk(); setSound(alertsOn());
-    if (!k) return router.replace('/');
-    setKey(k); setSeenS(getSeen('admin'));
-    let stop = false, t = 0;
+    let stop = false, t = 0, k = '';
     const who = (n = 0) => sb.rpc('admin_me', { p_key: k }).then(({ data, error }) => {   // الرتبة من السيرفر
       if (stop) return;
-      if (error && /مفتاح/.test(error.message)) return out(k);
+      if (error && /مفتاح/.test(error.message)) return out(k, 1);
       if (!error && data) return setMe(data);
       if (error?.code === 'PGRST202') return setMe({ r: 'admin', n: 'المدير', legacy: true });   // قاعدة قديمة = مدير مثل قبل
       t = setTimeout(() => who(n + 1), Math.min(30000, 2000 * 2 ** n));   // انقطاع: نعيد المحاولة وما نفترض أنه مدير
     });
-    who();
-    reload(k).then((r) => { if (r === 'bad') return out(k); if (r === 'ok' && alertsOn()) registerPush(savePushAdmin(k)); });
+    ready().then(() => {
+      if (stop) return;
+      k = getAk(); setSound(alertsOn()); if (!k) return router.replace('/');
+      setKey(k); setSeenS(getSeen('admin')); who();
+      reload(k).then((r) => { if (r === 'bad') return out(k, 1); if (r === 'ok' && alertsOn()) registerPush(savePushAdmin(k)); });
+    });
     return () => { stop = true; clearTimeout(t); };
   }, []); // eslint-disable-line
   useEffect(() => {   // إشعار Firebase وصل والتطبيق مفتوح: حدّث فوراً. الضغط على الإشعار: افتح الطلبات

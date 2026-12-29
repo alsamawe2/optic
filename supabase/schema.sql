@@ -171,6 +171,9 @@ alter table orders add column if not exists delivery text;
 alter table orders add column if not exists edited_at timestamptz;   -- آخر تعديل من المحل (قبل مراجعة الإدارة)
 alter table orders drop constraint if exists orders_delivery_chk;
 alter table orders add constraint orders_delivery_chk check (delivery in ('daily','second'));
+alter table orders add column if not exists color text;   -- لون العدسة اللاصقة
+alter table orders drop constraint if exists orders_color_chk;
+alter table orders add constraint orders_color_chk check (length(color) between 1 and 40);
 alter table orders add column if not exists short_qty int not null default 0;
 alter table orders drop constraint if exists orders_short_chk;
 alter table orders add constraint orders_short_chk check (short_qty >= 0 and short_qty <= qty);
@@ -181,9 +184,9 @@ drop function if exists _rx_ok(text, numeric, numeric, numeric);
 create or replace function _rx_ok(p_type text, p_sph numeric, p_cyl numeric, p_add numeric, p_axis int) returns boolean
 language sql immutable as $$
   select p_type in ('multi','photo_multi','blocks_green','blocks_blue','photo_blocks_green','photo_blocks_blue','white_plastic','white_glass','photo_glass','blue_rise','photo_brown','polycarbonate','bifocal','freelux',
-                    'cl_silver','cl_neo_cosmo','cl_freshlook','ac_spray','ac_solution','ac_cloth','ac_leather_case','ac_plastic_box','ac_chain','ac_kids_strap')
+                    'cl_silver','cl_neo_cosmo','cl_freshlook','ac_spray','ac_solution','ac_cloth','ac_leather_case','ac_plastic_box','ac_chain','ac_kids_strap','ac_rg_blocks','ac_rg_filter','ac_rg_jangal')
      and p_sph between -20 and 20 and mod(p_sph * 4, 1) = 0
-     and (left(p_type, 3) not in ('cl_','ac_') or p_cyl = 0) and (left(p_type, 3) <> 'ac_' or p_sph = 0)   -- لاصقة: SPH فقط. مستلزمات (ac_): عدد فقط
+     and (left(p_type, 3) not in ('cl_','ac_') or p_cyl = 0) and (left(p_type, 3) <> 'ac_' or left(p_type, 6) = 'ac_rg_' or p_sph = 0)   -- لاصقة: SPH فقط. مستلزمات (ac_): عدد فقط. نظارة جاهزة (ac_rg_): SPH اختياري
      and p_cyl between -6 and 6 and mod(p_cyl * 4, 1) = 0
      and case when p_type in ('bifocal','freelux') then p_add between 1 and 3.5 and mod(p_add * 4, 1) = 0 else p_add = 0 end
      and case when p_type in ('bifocal','freelux','white_glass','blue_rise','photo_brown','polycarbonate') and p_cyl <> 0 then coalesce(p_axis between 0 and 180, false) else p_axis is null end
@@ -192,7 +195,7 @@ $$;
 -- المحل المعطّل ما يقدر يرسل طلب، والطلب لازم يكون بدرجات صحيحة
 create policy "own orders add" on orders for insert to authenticated
   with check (shop_id = auth.uid() and status = 'new' and admin_note is null and short_qty = 0
-              and _rx_ok(type, sph, cyl, add_pw, axis)
+              and _rx_ok(type, sph, cyl, add_pw, axis) and (color is null or left(type, 3) = 'cl_')
               and not exists (select 1 from shops s where s.id = auth.uid() and s.disabled));
 
 -- المحلات مع عدد طلبات كل محل وآخر طلب (محسوبة بالقاعدة، لأن اللوحة تحمّل آخر 30 يوم فقط)
@@ -212,13 +215,13 @@ drop function if exists admin_list_orders(text,int,timestamptz);
 create function admin_list_orders(p_key text, p_days int default 30, p_since timestamptz default null)
 returns table(id bigint, batch uuid, shop_id uuid, shop_name text, shop_whatsapp text, type text, sph numeric, cyl numeric,
               add_pw numeric, qty int, eye text, note text, status text, admin_note text, created_at timestamptz, axis smallint, short_qty int,
-              updated_at timestamptz, delivery text, edited_at timestamptz)
+              updated_at timestamptz, delivery text, edited_at timestamptz, color text)
 language plpgsql security definer set search_path = public as $$
 begin
   perform _chk(p_key);
   -- التحميل الكامل: كل العدسات اللي تنتظر قرار (جديدة/بغداد) بدون أي حد + آخر p_days يوم من الباقي (حد أقصى 3000 سطر).
   -- التحديث التدريجي (p_since): كل السطور اللي تغيّرت.
-  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at,o.delivery,o.edited_at
+  return query select o.id,o.batch,o.shop_id,s.name,s.whatsapp,o.type,o.sph,o.cyl,o.add_pw,o.qty,o.eye,o.note,o.status,o.admin_note,o.created_at,o.axis,o.short_qty,o.updated_at,o.delivery,o.edited_at,o.color
     from (
       select * from orders where p_since is not null and orders.updated_at > p_since - interval '1 minute'
       union all
@@ -276,12 +279,13 @@ create or replace function _type_label(t text) returns text language sql immutab
     when 'cl_silver' then 'Silver' when 'cl_neo_cosmo' then 'Neo Cosmo' when 'cl_freshlook' then 'FreshLook'
     when 'ac_spray' then 'بخاخ تنظيف عدسات' when 'ac_solution' then 'محلول سائل' when 'ac_cloth' then 'قماش'
     when 'ac_leather_case' then 'أغلفة جلد' when 'ac_plastic_box' then 'علب بلاستيك'
-    when 'ac_chain' then 'زنجيل' when 'ac_kids_strap' then 'لاستيك طفل' else t end $$;
+    when 'ac_chain' then 'زنجيل' when 'ac_kids_strap' then 'لاستيك طفل'
+    when 'ac_rg_blocks' then 'نظارة جاهزة بلوكات' when 'ac_rg_filter' then 'نظارة جاهزة فلتر' when 'ac_rg_jangal' then 'نظارة جاهزة جنگال' else t end $$;
 create or replace function _pw(n numeric) returns text language sql immutable as $$
   select case when n > 0 then '+' else '' end || to_char(n, 'FM990.00') $$;
 create or replace function _rx_text(p_type text, p_sph numeric, p_cyl numeric, p_axis int, p_add numeric, p_qty int) returns text
 language sql immutable as $$
-  select _type_label(p_type) || case when left(p_type, 3) = 'ac_' then '' else ' | SPH ' || _pw(p_sph) end || case when left(p_type, 3) in ('ac_','cl_') then '' else ' | CYL ' || _pw(p_cyl) end
+  select _type_label(p_type) || case when left(p_type, 3) = 'ac_' and p_sph = 0 then '' else ' | SPH ' || _pw(p_sph) end || case when left(p_type, 3) in ('ac_','cl_') then '' else ' | CYL ' || _pw(p_cyl) end
     || case when p_axis is not null then ' | AX ' || p_axis else '' end
     || case when p_add > 0 then ' | ADD ' || _pw(p_add) else '' end || ' | ×' || p_qty $$;
 
@@ -317,7 +321,7 @@ create or replace function _notify_reviewed(p_batches uuid[]) returns void langu
         case when count(*) filter (where o.status = 'available') > 0 then count(*) filter (where o.status = 'available') || ' متوفر' end,
         case when count(*) filter (where o.status = 'baghdad') > 0 then count(*) filter (where o.status = 'baghdad') || ' بغداد (تحتاج قرارك)' end,
         case when count(*) filter (where o.status = 'cancelled') > 0 then count(*) filter (where o.status = 'cancelled') || ' ملغاة' end),
-      string_agg(case when o.status = 'cancelled' then 'ملغاة: ' || _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || coalesce(' — ' || o.admin_note, '') end, E'\n' order by o.id))
+      string_agg(case when o.status = 'cancelled' then 'ملغاة: ' || _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || coalesce(' | ' || o.color, '') || coalesce(' — ' || o.admin_note, '') end, E'\n' order by o.id))
   from orders o where o.batch in (select unnest(_review_done(p_batches)))   -- تُحسب مرة وحدة (داخل any() كانت تنعاد لكل سطر)
   group by o.batch, o.shop_id;
 $$;
@@ -347,7 +351,7 @@ begin
    where id = any(p_ids) and status in ('new','available','baghdad');
   perform _notify_reviewed(coalesce(b, '{}'));
   insert into notices(target, shop_id, title, body)
-  select 'shop', shop_id, 'عدسة تحتاج قرارك (بغداد)', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty) || case when short_qty < qty then ' (النقص ' || short_qty || ')' else '' end, E'\n' order by id)
+  select 'shop', shop_id, 'عدسة تحتاج قرارك (بغداد)', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty) || coalesce(' | ' || color, '') || case when short_qty < qty then ' (النقص ' || short_qty || ')' else '' end, E'\n' order by id)
     from orders where id = any(coalesce(nb, '{}')) group by batch, shop_id;
 end $$;
 
@@ -362,7 +366,7 @@ begin
    where id = any(p_ids) and status in ('new','available','baghdad','confirmed');
   done := _review_done(coalesce(b, '{}'));   -- طلبات اكتملت بهذا الإلغاء وفيها بغداد: الإلغاء يدخل بإشعار المراجعة الواحد
   insert into notices(target, shop_id, title, body)
-  select 'shop', shop_id, 'أُلغيت عدسات من طلبك', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty), E'\n') || coalesce(E'\nالسبب: ' || n, '')
+  select 'shop', shop_id, 'أُلغيت عدسات من طلبك', string_agg(_rx_text(type, sph, cyl, axis, add_pw, qty) || coalesce(' | ' || color, ''), E'\n') || coalesce(E'\nالسبب: ' || n, '')
     from orders where id = any(p_ids) and status = 'cancelled' and not (batch = any(done)) group by shop_id;
   perform _notify_reviewed(done);
 end $$;
@@ -386,7 +390,7 @@ begin
   select name into nm from shops where id = auth.uid();
   insert into notices(target, title, body) values ('admin',
     nm || case when p_confirm then ' ثبّت طلب بغداد' else ' ألغى طلب بغداد' end,
-    _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || case when sh < o.qty then ' (النقص ' || sh || ')' else '' end);
+    _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || coalesce(' | ' || o.color, '') || case when sh < o.qty then ' (النقص ' || sh || ')' else '' end);
 end $$;
 
 -- تبليغ لكل المحلات + صندوق إشعارات المدير
@@ -595,7 +599,7 @@ create or replace function shop_edit_order(p_batch uuid, p_lines jsonb, p_delive
 language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid(); l jsonb; o orders; nm text; n_upd int := 0; n_del int := 0; n_left int; n_dlv int := 0;
-  v_sph numeric; v_cyl numeric; v_add numeric; v_axis int; v_qty int;
+  v_sph numeric; v_cyl numeric; v_add numeric; v_axis int; v_qty int; v_color text;
 begin
   if me is null or not exists (select 1 from shops s where s.id = me) then raise exception 'سجّل دخول أولاً'; end if;
   if exists (select 1 from shops s where s.id = me and s.disabled) then raise exception 'الحساب معطّل'; end if;
@@ -617,8 +621,9 @@ begin
     v_axis := nullif(l->>'axis', '')::int; v_qty := (l->>'qty')::int;
     if v_qty is null or v_qty < 1 or v_qty > 999 then raise exception 'عدد العدسات من 1 إلى 999'; end if;
     if not _rx_ok(o.type, v_sph, v_cyl, v_add, v_axis) then raise exception 'درجات غير صحيحة لعدسة %', _type_label(o.type); end if;
-    if (o.sph, o.cyl, o.axis, o.add_pw, o.qty) is distinct from (v_sph, v_cyl, v_axis::smallint, v_add, v_qty) then
-      update orders set sph = v_sph, cyl = v_cyl, axis = v_axis, add_pw = v_add, qty = v_qty, edited_at = now() where id = o.id;
+    v_color := case when l ? 'color' and left(o.type, 3) = 'cl_' then nullif(left(trim(l->>'color'), 40), '') else o.color end;
+    if (o.sph, o.cyl, o.axis, o.add_pw, o.qty, o.color) is distinct from (v_sph, v_cyl, v_axis::smallint, v_add, v_qty, v_color) then
+      update orders set color = v_color, sph = v_sph, cyl = v_cyl, axis = v_axis, add_pw = v_add, qty = v_qty, edited_at = now() where id = o.id;
       n_upd := n_upd + 1;
     end if;
   end loop;
@@ -637,6 +642,30 @@ begin
 end $$;
 revoke all on function shop_edit_order(uuid, jsonb, text, boolean) from public, anon;
 grant execute on function shop_edit_order(uuid, jsonb, text, boolean) to authenticated;
+
+-- تعديل عدسة بحالة «طلب بغداد» من المحل (بدل تثبيت/إلغاء): تتغيّر وترجع «قيد المراجعة» حتى الإدارة تشوف إذا البديل متوفر
+create or replace function shop_change_order(p_line jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); o orders; n orders; nm text;
+begin
+  select name into nm from shops where id = me and not disabled;
+  if not found then raise exception 'لا يمكن تعديل هذا الطلب'; end if;
+  select * into o from orders where id = (p_line->>'id')::bigint and shop_id = me for update;
+  if not found then raise exception 'العدسة غير موجودة'; end if;
+  if o.status <> 'baghdad' then raise exception 'تغيّرت حالة العدسة، حدّث الصفحة'; end if;
+  n := o; n.sph := (p_line->>'sph')::numeric; n.cyl := (p_line->>'cyl')::numeric; n.add_pw := coalesce((p_line->>'add_pw')::numeric, 0);
+  n.axis := nullif(p_line->>'axis', '')::int; n.qty := (p_line->>'qty')::int;
+  if p_line ? 'color' and left(o.type, 3) = 'cl_' then n.color := nullif(left(trim(p_line->>'color'), 40), ''); end if;
+  if n.qty is null or n.qty < 1 or n.qty > 999 then raise exception 'عدد العدسات من 1 إلى 999'; end if;
+  if _rx_ok(o.type, n.sph, n.cyl, n.add_pw, n.axis) is not true then raise exception 'درجات غير صحيحة لعدسة %', _type_label(o.type); end if;
+  if (o.sph, o.cyl, o.axis, o.add_pw, o.qty, o.color) is not distinct from (n.sph, n.cyl, n.axis, n.add_pw, n.qty, n.color) then return; end if;
+  update orders set sph = n.sph, cyl = n.cyl, axis = n.axis, add_pw = n.add_pw, qty = n.qty, color = n.color,
+         status = 'new', short_qty = 0, admin_note = null, edited_at = now(), updated_at = now() where id = o.id;
+  insert into notices(target, title, body) values ('admin', 'عدّل ' || nm || ' عدسة بغداد',
+    'كانت: ' || _rx_text(o.type, o.sph, o.cyl, o.axis, o.add_pw, o.qty) || coalesce(' | ' || o.color, '') || E'\nصارت: ' || _rx_text(n.type, n.sph, n.cyl, n.axis, n.add_pw, n.qty) || coalesce(' | ' || n.color, ''));
+end $$;
+revoke all on function shop_change_order(jsonb) from public, anon;
+grant execute on function shop_change_order(jsonb) to authenticated;
 
 -- ===== الحسابات (للمدير): إجمالي كل محل + ملخص تفصيلي. p_from = بداية الفترة (null = كل السجل) ===== --
 -- العدسات الملغاة ما تنحسب ضمن «العدسات»، وتظهر لحالها. الطلب = دفعة (قائمة) المحل
@@ -687,7 +716,7 @@ grant execute on function admin_accounts(text, timestamptz), admin_shop_summary(
 
 -- المحل يدخل بس هذي الأعمدة بالطلبات: ما يكدر يحدد id أو created_at أو edited_at أو الحالة
 revoke insert on orders from authenticated;
-grant insert (shop_id, batch, type, sph, cyl, axis, add_pw, qty, eye, note, delivery) on orders to authenticated;
+grant insert (shop_id, batch, type, sph, cyl, axis, add_pw, qty, eye, note, delivery, color) on orders to authenticated;
 
 -- ===== إدارة المشرفين والإعدادات (المدير فقط) =====
 create or replace function admin_staff_list(p_key text) returns table(id uuid, name text, created_at timestamptz)

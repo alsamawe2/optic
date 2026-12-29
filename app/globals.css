@@ -274,3 +274,9 @@ button{line-height:1.45}input,select,textarea{line-height:1.5}
 .sech{font-size:1.05rem;margin:18px 0 8px}section:first-of-type>.sech{margin-top:6px}
 /* بطاقة تفعيل إشعارات الويب */
 .pask{display:flex;align-items:center;gap:10px}.pask .grow{display:flex;flex-direction:column;min-width:0}.pask .m{font-size:.82rem}.pask button{flex:none;padding:8px 14px}.pask .ib{padding:0}
+/* ألوان العدسات اللاصقة */
+.clrs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}.clrs button{background:var(--c);color:inherit;border:2px solid var(--b);box-shadow:none;display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 4px;font-size:.85rem}
+.clrs img{border-radius:50%}.clrs button.on{border-color:var(--p);background:color-mix(in srgb,var(--p) 12%,var(--c));font-weight:700}
+.clr{display:inline-flex;align-items:center;gap:4px;font-size:.88rem;font-weight:600}.clr img{border-radius:50%}
+.seg button.ed{color:var(--p);border-inline-start:1px solid var(--b)}
+.el select[aria-label="اللون"]{direction:rtl;font-size:.82rem;padding-inline:4px}

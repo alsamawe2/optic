@@ -68,6 +68,12 @@ const ITEMS = {
   ac_leather_case: <><rect x="-32" y="-13" width="64" height="32" rx="12" fill="#92400e" stroke="#451a03" strokeWidth="1.6" /><path d="M-32 -1Q-32 -13 -20 -13H20Q32 -13 32 -1Q16 9 0 9T-32 -1Z" fill="#b45309" stroke="#451a03" strokeWidth="1.4" /><circle cy="8" r="3.4" fill="#fcd34d" stroke="#78350f" /><path d="M-26 -3Q-24 -9 -18 -9H18Q24 -9 26 -3" fill="none" stroke="#fde68a" strokeWidth="1.2" strokeDasharray="3 3" /></>,
   ac_plastic_box: <><path d="M-30 -2L-24 -24H24L30 -2Z" fill="#cbd5e1" fillOpacity=".8" stroke="#475569" strokeWidth="1.6" strokeLinejoin="round" /><rect x="-32" y="-2" width="64" height="24" rx="6" fill="#64748b" stroke="#334155" strokeWidth="1.6" /><rect x="-6" y="-6" width="12" height="9" rx="2.500" fill="#e2e8f0" stroke="#334155" /><path d="M-18 -18H8" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" /></>,
 };
+// نظارة جاهزة: إطار + لون العدسة
+const READY = { ac_rg_blocks: ['#1d4ed8', '#93c5fd', '#dbeafe'], ac_rg_filter: ['#92400e', '#f59e0b', '#fde68a'], ac_rg_jangal: ['#5b21b6', '#c4b5fd', '#f5f3ff'] };
+const Ready = ({ k, id }) => { const [f, a, b] = READY[k]; return (<g><defs><linearGradient id={id + 'g'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={b} /><stop offset="1" stopColor={a} /></linearGradient></defs>
+  <path d="M-33 -5Q-36 -20 -27 -22M33 -5Q36 -20 27 -22" fill="none" stroke={f} strokeWidth="3" strokeLinecap="round" />
+  {[-17, 17].map((x) => <rect key={x} x={x - 15} y="-10" width="30" height="25" rx="10" fill={`url(#${id}g)`} stroke={f} strokeWidth="3.500" />)}
+  <path d="M-3 -2Q0 -6 3 -2" fill="none" stroke={f} strokeWidth="3.500" strokeLinecap="round" /><path d="M-25 -3L-18 -7M9 -3L16 -7" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" /></g>); };
 // صور حقيقية (public/items) داخل دائرة
 const PHOTO = { ac_chain: 'chain', ac_kids_strap: 'kids-strap' };
 const Photo = ({ k, id }) => (<g><clipPath id={id + 'p'}><circle r="32" /></clipPath>
@@ -76,7 +82,7 @@ export default function GlassesArt({ k, c, width = 112, className = '' }) {
   const uid = useId().replace(/\W/g, '');
   return (<svg className={'art ' + className} width={width} height={width} viewBox="0 0 120 120" aria-hidden="true">
     <ellipse cx="60" cy="112" rx="30" ry="4.5" fill="rgba(16,34,74,.14)" />
-    <g transform="translate(60 58) scale(1.5)">{PHOTO[k] ? <Photo k={k} id={uid} /> : ITEMS[k] || (IRIS[k] ? <Contact k={k} id={uid} /> : <Lens k={k} c={c} id={uid} />)}</g>
+    <g transform="translate(60 58) scale(1.5)">{READY[k] ? <Ready k={k} id={uid} /> : PHOTO[k] ? <Photo k={k} id={uid} /> : ITEMS[k] || (IRIS[k] ? <Contact k={k} id={uid} /> : <Lens k={k} c={c} id={uid} />)}</g>
     <Star x={106} y={16} s={1.1} /><Star x={12} y={98} s={0.7} />
   </svg>);
 }
